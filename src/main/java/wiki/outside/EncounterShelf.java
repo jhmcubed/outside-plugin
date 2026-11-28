@@ -55,6 +55,10 @@ final class EncounterShelf
 		 *  (EncounterQueue: due, sending, sent, refused, held; null: never queued) and why; whether it has a moment */
 		boolean kept, featured, moment;
 		String send, why;
+		/** (update 8, 11/28/2026: the side tab's trips) its trip's id (null: none), its number in it, how the trip ended
+		 *  with it (null: it didn't) */
+		String trip, tripEnd;
+		int tripNo;
 
 		Row(String file, String who, LocalDateTime when, int ticks, boolean died, boolean killed, String player, String fight,
 			String channel, Boolean shown)
@@ -221,7 +225,8 @@ final class EncounterShelf
 	{
 		JsonObject e = entry(f.getFileName());
 		long size = f.size();
-		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who"))
+		// (an entry summarized before update 8 read no trips: "tripRead" says it has; 11/28/2026)
+		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who") && e.has("tripRead"))
 		{
 			return e;
 		}
@@ -234,6 +239,19 @@ final class EncounterShelf
 		n.addProperty("ticks", (int) s.ticks);
 		n.addProperty("died", s.diedIn());
 		n.addProperty("killed", s.killed);
+		n.addProperty("tripRead", true);
+		n.remove("trip");
+		n.remove("tripNo");
+		n.remove("tripEnd");
+		if (s.trip != null)
+		{
+			n.addProperty("trip", s.trip);
+			n.addProperty("tripNo", s.tripNo);
+		}
+		if (s.tripEnd != null)
+		{
+			n.addProperty("tripEnd", s.tripEnd);
+		}
 		if (s.label instanceof String)
 		{
 			n.addProperty("label", (String) s.label);
@@ -394,6 +412,9 @@ final class EncounterShelf
 		r.send = str(e, "send");
 		r.why = str(e, "why");
 		r.moment = f.getParent().joinSegment(momentName(f.getFileName())).isFile();
+		r.trip = str(e, "trip");
+		r.tripNo = e.has("tripNo") ? e.get("tripNo").getAsInt() : 0;
+		r.tripEnd = str(e, "tripEnd");
 		return r;
 	}
 
@@ -406,6 +427,9 @@ final class EncounterShelf
 		n.send = r.send;
 		n.why = r.why;
 		n.moment = r.moment;
+		n.trip = r.trip;
+		n.tripNo = r.tripNo;
+		n.tripEnd = r.tripEnd;
 		return n;
 	}
 
