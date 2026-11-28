@@ -231,7 +231,20 @@ final class EncounterShelf
 			return e;
 		}
 		EncounterStrip.Summarizer z = new EncounterStrip.Summarizer();
-		EncounterFiles.eachLine(f, z::line);
+		boolean old = e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who");
+		try
+		{
+			EncounterFiles.eachLine(f, z::line);
+		}
+		catch (IOException | RuntimeException ex)
+		{
+			// (an entry from before update 8, read again only for its trip: kept as it was when its file won't read)
+			if (old)
+			{
+				return e;
+			}
+			throw ex;
+		}
 		EncounterStrip.Summary s = z.finish();
 		JsonObject n = e != null ? e : new JsonObject();
 		n.addProperty("size", size);
