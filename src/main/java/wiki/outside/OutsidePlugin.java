@@ -4293,6 +4293,7 @@ public class OutsidePlugin extends Plugin
 					String featured = o.has("featured") && o.get("featured").isJsonPrimitive() ? o.get("featured").getAsString() : null;
 					Map<String, boolean[]> fights = new HashMap<>();
 					Map<String, double[]> times = new HashMap<>();
+					Map<String, String> foes = new HashMap<>();
 					int kept = 0;
 					for (JsonElement f : o.getAsJsonArray("fights"))
 					{
@@ -4307,10 +4308,14 @@ public class OutsidePlugin extends Plugin
 							{
 								times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
 							}
+							if (fo.has("foe") && fo.get("foe").isJsonPrimitive())
+							{
+								foes.put(id, fo.get("foe").getAsString());
+							}
 						}
 					}
 					panel.fightsState(true, first, kept, most);
-					shelf.reconcile(a.getChannel(), fights, times, OutsidePlugin.this::listEncounters);
+					shelf.reconcile(a.getChannel(), fights, times, foes, OutsidePlugin.this::listEncounters);
 				}
 				catch (IOException | RuntimeException ex)
 				{

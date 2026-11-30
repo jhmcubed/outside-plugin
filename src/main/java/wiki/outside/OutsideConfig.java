@@ -350,8 +350,8 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterKeepMb",
 		name = "Keep up to (MB)",
-		description = "The newest encounters are kept on this computer within this many megabytes; past it, the oldest go"
-			+ " (one on your page stays there)",
+		description = "The newest encounters are kept on this computer within this many megabytes; past it, the oldest go, never one kept for good or featured"
+			+ " on your page (one deleted here stays on your page)",
 		position = 4,
 		section = encountersSection
 	)

@@ -59,6 +59,8 @@ final class EncounterShelf
 		 *  with it (null: it didn't) */
 		String trip, tripEnd;
 		int tripNo;
+		/** (11/30/2026) on the page only, its recording no longer on this computer (file: PAGE + its id) */
+		boolean pageOnly;
 
 		Row(String file, String who, LocalDateTime when, int ticks, boolean died, boolean killed, String player, String fight,
 			String channel, Boolean shown)
@@ -216,8 +218,39 @@ final class EncounterShelf
 
 	private JsonObject entry(String file) throws IOException
 	{
+		if (file != null && file.startsWith(PAGE))
+		{
+			return pageOnly.get(file);
+		}
 		JsonElement e = index().get(file);
 		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
+	}
+
+	/** (11/30/2026, Jace's Fractured Archive raid, kept for good on his page but gone from this computer: the folder's
+	 *  size cap had taken it) A fight kept for good or featured on the page with no recording here: a row of its own,
+	 *  named PAGE + its id, from the page's list (the side tab's Kept for good shows it, Open and its marks work by its
+	 *  id); never in the index, never a file. */
+	static final String PAGE = "page:";
+	private final Map<String, JsonObject> pageOnly = new java.util.LinkedHashMap<>();
+
+	/** What the size cap leaves: those being written or packed, and what's kept for good or featured on the page (the
+	 *  page has them anyway, but the files of a player's best fights are worth keeping here; 11/30/2026). */
+	private Collection<String> spared(Collection<String> busy) throws IOException
+	{
+		Set<String> keep = new HashSet<>(busy);
+		for (Map.Entry<String, JsonElement> en : index().entrySet())
+		{
+			if (en.getValue().isJsonObject() && (bool(en.getValue().getAsJsonObject(), "kept") || bool(en.getValue().getAsJsonObject(), "featured")))
+			{
+				keep.add(en.getKey());
+				// (a kept recording's earlier parts with it)
+				for (Filepath part : EncounterFiles.chain(dir(), en.getKey()))
+				{
+					keep.add(part.getFileName());
+				}
+			}
+		}
+		return keep;
 	}
 
 	/** A recording's summary in the index (made now if it's missing or the file's changed since). */
@@ -302,7 +335,7 @@ final class EncounterShelf
 					queueNow(left);
 				}
 			}
-			EncounterFiles.cap(d, most, busy);
+			EncounterFiles.cap(d, most, spared(busy));
 			Set<String> there = new HashSet<>(EncounterFiles.names(d));
 			boolean changed = index().entrySet().removeIf(en -> !there.contains(en.getKey()));
 			// (a scene moment whose recording's gone goes too: 11/21/2026)
@@ -340,7 +373,7 @@ final class EncounterShelf
 				{
 					summarized(f);
 				}
-				for (String gone : EncounterFiles.cap(d, most, busy))
+				for (String gone : EncounterFiles.cap(d, most, spared(busy)))
 				{
 					index().remove(gone);
 				}
@@ -411,11 +444,24 @@ final class EncounterShelf
 				out.add(r);
 				recent += r.kept || r.featured ? 0 : 1;
 			}
+			int files = out.size();
+			for (Map.Entry<String, JsonObject> en : pageOnly.entrySet())
+			{
+				JsonObject e = en.getValue();
+				double at = e.has("at") ? e.get("at").getAsDouble() : 0;
+				Row r = new Row(en.getKey(), str(e, "who"), LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli((long) at),
+					java.time.ZoneId.systemDefault()), e.has("ticks") ? e.get("ticks").getAsInt() : 0, false, false, null,
+					str(e, "fight"), str(e, "channel"), e.has("shown") ? e.get("shown").getAsBoolean() : null);
+				r.kept = bool(e, "kept");
+				r.featured = bool(e, "featured");
+				r.pageOnly = true;
+				out.add(r);
+			}
 			if (dirty)
 			{
 				saveIndex();
 			}
-			rows.accept(out, Math.max(0, all.size() - out.size()));
+			rows.accept(out, Math.max(0, all.size() - files));
 		}, problem);
 	}
 
@@ -580,6 +626,21 @@ final class EncounterShelf
 	{
 		run("noting " + file, () ->
 		{
+			if (file.startsWith(PAGE))
+			{
+				// (a fight on the page only: taken down, it goes; else its shown follows)
+				JsonObject p = pageOnly.get(file);
+				if (fight == null && shown == null)
+				{
+					pageOnly.remove(file);
+				}
+				else if (p != null && shown != null)
+				{
+					p.addProperty("shown", shown);
+				}
+				then.run();
+				return;
+			}
 			JsonObject e = entry(file);
 			if (e == null)
 			{
@@ -614,13 +675,13 @@ final class EncounterShelf
 	 */
 	void reconcile(String channel, Map<String, boolean[]> fights, Runnable then)
 	{
-		reconcile(channel, fights, new java.util.HashMap<>(), then);
+		reconcile(channel, fights, new java.util.HashMap<>(), new java.util.HashMap<>(), then);
 	}
 
 	/** As above, and a page fight no entry names found by its start and length ({@code times}: id to {at, ticks}, as the
 	 *  page's list has them): a recording that went up before the index kept its id, or whose answer never came, is that
 	 *  fight's (11/30/2026, Jace's featured Fractured Archive raid of 11/21, not in Kept for good). */
-	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Runnable then)
+	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Map<String, String> foes, Runnable then)
 	{
 		run("reading what's on the page", () ->
 		{
@@ -728,6 +789,42 @@ final class EncounterShelf
 					continue;
 				}
 				changed |= set(e, "shown", on[0]) | set(e, "kept", on[1]) | set(e, "featured", on[2]);
+			}
+			// (what's kept for good or featured there that no recording here is: its own row, from the page's list)
+			Set<String> here = new HashSet<>();
+			for (Map.Entry<String, JsonElement> en : index().entrySet())
+			{
+				if (en.getValue().isJsonObject() && channel.equals(str(en.getValue().getAsJsonObject(), "channel")))
+				{
+					String id = str(en.getValue().getAsJsonObject(), "fight");
+					if (id != null)
+					{
+						here.add(id);
+					}
+				}
+			}
+			pageOnly.clear();
+			for (Map.Entry<String, boolean[]> f : fights.entrySet())
+			{
+				boolean[] on = f.getValue();
+				if (here.contains(f.getKey()) || !(on[1] || on[2]))
+				{
+					continue;
+				}
+				JsonObject e = new JsonObject();
+				e.addProperty("fight", f.getKey());
+				e.addProperty("channel", channel);
+				e.addProperty("shown", on[0]);
+				e.addProperty("kept", on[1] || on[2]);
+				e.addProperty("featured", on[2]);
+				e.addProperty("who", foes.getOrDefault(f.getKey(), "a fight"));
+				double[] t = times.get(f.getKey());
+				if (t != null)
+				{
+					e.addProperty("at", t[0]);
+					e.addProperty("ticks", (int) t[1]);
+				}
+				pageOnly.put(PAGE + f.getKey(), e);
 			}
 			if (changed)
 			{

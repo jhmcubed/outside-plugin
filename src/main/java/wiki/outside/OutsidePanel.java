@@ -1370,7 +1370,10 @@ public class OutsidePanel extends PluginPanel
 				hooks.deleteEncounter(r.file);
 			}
 		});
-		top.add(x, BorderLayout.EAST);
+		if (!r.pageOnly)
+		{
+			top.add(x, BorderLayout.EAST);
+		}
 		top.setMaximumSize(new Dimension(Integer.MAX_VALUE, top.getPreferredSize().height));
 		box.add(top);
 		// when, how long, and how it went
@@ -1388,6 +1391,17 @@ public class OutsidePanel extends PluginPanel
 		}
 		factRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, factRow.getPreferredSize().height));
 		box.add(factRow);
+		if (r.pageOnly)
+		{
+			// (11/30/2026: kept on the page, its recording gone from this computer, as the folder's size cap took the oldest)
+			JLabel gone = small("<html><div style='width:150px'>on your page only: its recording's no longer on this computer</div></html>");
+			gone.setToolTipText("Kept for good recordings stay in the folder from now on; this one went before that");
+			JPanel goneRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+			goneRow.setOpaque(false);
+			goneRow.add(gone);
+			goneRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, goneRow.getPreferredSize().height));
+			box.add(goneRow);
+		}
 		box.add(Box.createVerticalStrut(4));
 		boolean theirs = r.player == null || fightMe == null || OutsidePanel.sameName(r.player, fightMe);
 		boolean shown = r.shown != null ? r.shown : fightsShownFirst;

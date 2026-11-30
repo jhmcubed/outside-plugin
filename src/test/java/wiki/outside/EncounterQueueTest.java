@@ -278,12 +278,64 @@ public class EncounterQueueTest
 		Map<String, double[]> times = new HashMap<>();
 		times.put("UV0R_qgP1joM_F9P72cpAw", new double[]{1763740140000.0, 40});
 		times.put("someOtherFightIdXXXXXX", new double[]{1763740140000.0, 41});
-		await(shelf, done -> shelf.reconcile("sburb", fights, times, done));
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, new HashMap<>(), done));
 		JsonObject raid = await(c -> shelf.entryOf("20261121-154900-Fractured_Archive.jsonl.gz", c));
 		assertEquals("UV0R_qgP1joM_F9P72cpAw", raid.get("fight").getAsString());
 		assertTrue(raid.get("kept").getAsBoolean());
 		assertTrue(raid.get("featured").getAsBoolean());
 		JsonObject mole = await(c -> shelf.entryOf("20261121-170000-Giant_Mole.jsonl.gz", c));
 		assertFalse(mole.has("fight"));
+	}
+
+	@Test
+	public void aKeptFightWithNoRecordingHereIsARowOfItsOwn() throws Exception
+	{
+		// (11/30/2026: Jace's kept raid, its file taken by the folder's size cap: Kept for good shows it from the page)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261130-001500-Mad_Angel.jsonl.gz", "sburb", 1764460500000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("UV0R_qgP1joM_F9P72cpAw", new boolean[]{true, true, true});
+		fights.put("notKeptFightIdXXXXXXXX", new boolean[]{true, false, false});
+		Map<String, double[]> times = new HashMap<>();
+		times.put("UV0R_qgP1joM_F9P72cpAw", new double[]{1763740140000.0, 7882});
+		Map<String, String> foes = new HashMap<>();
+		foes.put("UV0R_qgP1joM_F9P72cpAw", "Archive Guardian, Ezekiel and 5 more");
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, foes, done));
+		List<EncounterShelf.Row> rows = await(c -> shelf.list(Collections.emptySet(), (r, more) -> c.accept(r), p -> c.accept(null)));
+		EncounterShelf.Row raid = rows.stream().filter(r -> r.pageOnly).findFirst().orElse(null);
+		assertEquals(EncounterShelf.PAGE + "UV0R_qgP1joM_F9P72cpAw", raid.file);
+		assertEquals("Archive Guardian, Ezekiel and 5 more", raid.who);
+		assertEquals(7882, raid.ticks);
+		assertTrue(raid.kept);
+		assertTrue(raid.featured);
+		assertEquals(1, rows.stream().filter(r -> r.pageOnly).count());
+		// (its id found by the hooks as a recording's is)
+		JsonObject e = await(c -> shelf.entryOf(raid.file, c));
+		assertEquals("UV0R_qgP1joM_F9P72cpAw", e.get("fight").getAsString());
+		// (taken down there: gone)
+		await(shelf, done -> shelf.onPage(raid.file, null, null, null, done));
+		JsonObject after = await(c -> shelf.entryOf(raid.file, c));
+		assertNull(after);
+	}
+
+	@Test
+	public void theFoldersCapSparesWhatsKeptOnThePage() throws Exception
+	{
+		// (11/30/2026: the cap had taken Jace's kept raid; the oldest go, never one kept for good or featured)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261121-154900-Fractured_Archive.jsonl.gz", "sburb", 1763740140000L);
+		recording(enc, "20261122-100000-Giant_Mole.jsonl.gz", "sburb", 1763805600000L);
+		recording(enc, "20261130-001500-Mad_Angel.jsonl.gz", "sburb", 1764460500000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		await(shelf, done -> shelf.onPage("20261121-154900-Fractured_Archive.jsonl.gz", "sburb", "UV0R_qgP1joM_F9P72cpAw", true, done));
+		await(shelf, done -> shelf.marks("20261121-154900-Fractured_Archive.jsonl.gz", true, true, done));
+		// (room for two: the oldest not kept goes, the mole; the kept raid, older still, stays)
+		await(shelf, done -> shelf.packed("20261130-001500-Mad_Angel.jsonl.gz", 4, Collections.emptySet(), done));
+		assertTrue(Files.exists(enc.resolve("20261121-154900-Fractured_Archive.jsonl.gz")));
+		assertFalse(Files.exists(enc.resolve("20261122-100000-Giant_Mole.jsonl.gz")));
+		assertTrue(Files.exists(enc.resolve("20261130-001500-Mad_Angel.jsonl.gz")));
 	}
 }
