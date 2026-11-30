@@ -262,4 +262,28 @@ public class EncounterQueueTest
 		assertFalse(e.has("momentDue"));
 		shelf.shutDown();
 	}
+
+	@Test
+	public void aPageFightNoEntryNamesIsFoundByItsStartAndLength() throws Exception
+	{
+		// (11/30/2026, Jace's featured raid of 11/21: on the page, its file here, but its entry never named it)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261121-154900-Fractured_Archive.jsonl.gz", "sburb", 1763740140000L);
+		recording(enc, "20261121-170000-Giant_Mole.jsonl.gz", "sburb", 1763744400000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("UV0R_qgP1joM_F9P72cpAw", new boolean[]{true, true, true});
+		fights.put("someOtherFightIdXXXXXX", new boolean[]{true, false, false});
+		Map<String, double[]> times = new HashMap<>();
+		times.put("UV0R_qgP1joM_F9P72cpAw", new double[]{1763740140000.0, 40});
+		times.put("someOtherFightIdXXXXXX", new double[]{1763740140000.0, 41});
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, done));
+		JsonObject raid = await(c -> shelf.entryOf("20261121-154900-Fractured_Archive.jsonl.gz", c));
+		assertEquals("UV0R_qgP1joM_F9P72cpAw", raid.get("fight").getAsString());
+		assertTrue(raid.get("kept").getAsBoolean());
+		assertTrue(raid.get("featured").getAsBoolean());
+		JsonObject mole = await(c -> shelf.entryOf("20261121-170000-Giant_Mole.jsonl.gz", c));
+		assertFalse(mole.has("fight"));
+	}
 }

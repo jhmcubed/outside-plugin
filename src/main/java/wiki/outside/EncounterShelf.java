@@ -614,9 +614,91 @@ final class EncounterShelf
 	 */
 	void reconcile(String channel, Map<String, boolean[]> fights, Runnable then)
 	{
+		reconcile(channel, fights, new java.util.HashMap<>(), then);
+	}
+
+	/** As above, and a page fight no entry names found by its start and length ({@code times}: id to {at, ticks}, as the
+	 *  page's list has them): a recording that went up before the index kept its id, or whose answer never came, is that
+	 *  fight's (11/30/2026, Jace's featured Fractured Archive raid of 11/21, not in Kept for good). */
+	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Runnable then)
+	{
 		run("reading what's on the page", () ->
 		{
 			boolean changed = false;
+			Set<String> claimed = new HashSet<>();
+			for (Map.Entry<String, JsonElement> kv : index().entrySet())
+			{
+				JsonElement v = kv.getValue();
+				if (v.isJsonObject() && channel.equals(str(v.getAsJsonObject(), "channel")) && str(v.getAsJsonObject(), "fight") != null)
+				{
+					claimed.add(str(v.getAsJsonObject(), "fight"));
+				}
+			}
+			Map<String, double[]> open = new java.util.HashMap<>();
+			for (Map.Entry<String, double[]> t : times.entrySet())
+			{
+				if (!claimed.contains(t.getKey()) && t.getValue()[0] > 0)
+				{
+					open.put(t.getKey(), t.getValue());
+				}
+			}
+			if (!open.isEmpty())
+			{
+				Set<String> followed = new HashSet<>();
+				for (Map.Entry<String, JsonElement> kv : index().entrySet())
+				{
+					JsonElement v = kv.getValue();
+					if (v.isJsonObject() && str(v.getAsJsonObject(), "follows") != null)
+					{
+						followed.add(str(v.getAsJsonObject(), "follows"));
+					}
+				}
+				Filepath d = dir();
+				List<String> files = new ArrayList<>();
+				for (Map.Entry<String, JsonElement> kv : index().entrySet())
+				{
+					files.add(kv.getKey());
+				}
+				for (String file : files)
+				{
+					JsonElement v = index().get(file);
+					if (open.isEmpty())
+					{
+						break;
+					}
+					if (!v.isJsonObject() || str(v.getAsJsonObject(), "fight") != null || followed.contains(file)
+						|| !d.joinSegment(file).isFile())
+					{
+						continue;
+					}
+					double[] whole;
+					try
+					{
+						whole = chainSummary(d, file);
+					}
+					catch (IOException | RuntimeException ex)
+					{
+						continue;
+					}
+					String found = null;
+					for (Map.Entry<String, double[]> t : open.entrySet())
+					{
+						if (whole[0] > 0 && t.getValue()[0] == whole[0] && t.getValue()[1] == whole[1])
+						{
+							found = t.getKey();
+							break;
+						}
+					}
+					if (found != null)
+					{
+						JsonObject e = index().get(file).getAsJsonObject();
+						e.addProperty("fight", found);
+						e.addProperty("channel", channel);
+						open.remove(found);
+						changed = true;
+					}
+				}
+			}
 			for (Map.Entry<String, JsonElement> en : index().entrySet())
 			{
 				if (!en.getValue().isJsonObject())
