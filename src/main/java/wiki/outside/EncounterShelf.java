@@ -369,11 +369,19 @@ final class EncounterShelf
 					followed.add(str(en.getValue().getAsJsonObject(), "follows"));
 				}
 			}
+			int recent = 0;
 			for (Filepath f : all)
 			{
-				if (out.size() >= LISTED)
+				if (recent >= LISTED)
 				{
-					break;
+					// (past the newest, only what's kept for good or featured on the page: the side tab's Kept for good
+					// shows them however old; 11/30/2026, Jace: "my 'the fractured archive' encounter that i kept ... does
+					// not appear at the top")
+					JsonObject old = entry(f.getFileName());
+					if (old == null || !(bool(old, "kept") || bool(old, "featured")))
+					{
+						continue;
+					}
 				}
 				if (busy.contains(f.getFileName()) || !EncounterFiles.isPacked(f.getFileName()) || followed.contains(f.getFileName()))
 				{
@@ -401,6 +409,7 @@ final class EncounterShelf
 					r = withTicks(r, (int) chainSummary(dir(), f.getFileName())[1]);
 				}
 				out.add(r);
+				recent += r.kept || r.featured ? 0 : 1;
 			}
 			if (dirty)
 			{
