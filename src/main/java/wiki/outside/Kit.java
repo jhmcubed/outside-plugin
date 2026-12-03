@@ -66,7 +66,7 @@ public class Kit
 		}
 	}
 
-	/** Ids not named yet, from the item fields (worn, inv, bag, pouch, seeds, barrel, quiver), marked as named. */
+	/** Ids not named yet, from the item fields (worn, inv, bag, pouch, bolts, seeds, barrel, quiver), marked as named. */
 	public Set<Integer> unnamed(Map<String, JsonElement> now)
 	{
 		Set<Integer> ids = ids(now);
@@ -75,12 +75,12 @@ public class Kit
 		return ids;
 	}
 
-	/** Every item id in the item fields (worn, inv, bag, pouch, seeds, barrel, quiver): a snapshot names them all
+	/** Every item id in the item fields (worn, inv, bag, pouch, bolts, seeds, barrel, quiver): a snapshot names them all
 	 *  (11/16/2026). */
 	public static Set<Integer> ids(Map<String, JsonElement> now)
 	{
 		Set<Integer> ids = new TreeSet<>();
-		for (String f : new String[]{"worn", "inv", "bag", "pouch", "seeds", "barrel"})
+		for (String f : new String[]{"worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel"})
 		{
 			JsonElement a = now.get(f);
 			if (a != null && a.isJsonArray())
@@ -167,6 +167,7 @@ public class Kit
 		o.add("inv", new JsonArray());
 		o.add("bag", new JsonArray());
 		o.add("pouch", new JsonArray());
+		o.add("bolts", new JsonArray());
 		o.add("seeds", new JsonArray());
 		o.add("barrel", new JsonArray());
 		o.add("quiver", JsonNull.INSTANCE);

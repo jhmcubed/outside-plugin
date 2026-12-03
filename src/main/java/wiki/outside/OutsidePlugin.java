@@ -81,7 +81,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Outside: the player's own game on their Outside page, each part behind its own switch: what they wear and carry
- * (with the looting bag, rune pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
+ * (with the looting bag, rune pouch, bolt pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
  * diaries, combat achievements and slayer task (Progress).
  * The snapshot (11/16/2026, the Plugin Hub's answer; docs/protocol.md, "The snapshot"): all of it posted once when
  * they press "Update my page" in the side tab, and hourly while they're logged in (AUTO_SYNC_MINUTES, as RuneProfile's),
@@ -123,7 +123,7 @@ public class OutsidePlugin extends Plugin
 	/** "Update my page" once a minute at most */
 	static final long UPDATE_EVERY_MS = 60_000L;
 	/** what a snapshot carries (the rest of read()'s fields are the socket's) */
-	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "seeds", "barrel", "quiver",
+	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel", "quiver",
 		"charges", "skills", "quests", "diaries", "combat", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
 
 	@Inject
@@ -1169,6 +1169,9 @@ public class OutsidePlugin extends Plugin
 				m.put("bag", items(bag));
 			}
 			m.put("pouch", runePouch());
+			// (the bolt pouch, 12/03/2026, Jace: "add the bolt pouch as a clickable item in the inventory": its four slots as
+			// the game keeps them, always known, as the rune pouch's are)
+			m.put("bolts", boltPouch());
 			// (the seed box and the chugging barrel, 11/14/2026, Jace: "capture and show the contents inside of the seed
 			// box and chugging barrel too": each its slots as the game keeps them, known once the game has told RuneLite,
 			// as the looting bag is, and kept as they were till then)
@@ -1198,7 +1201,7 @@ public class OutsidePlugin extends Plugin
 		else
 		{
 			// (switched off: taken off the page, as quests and slayer are; the relay keeps each field as last sent)
-			for (String f : new String[]{"worn", "inv", "bag", "pouch", "seeds", "barrel"})
+			for (String f : new String[]{"worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel"})
 			{
 				m.put(f, new JsonArray());
 			}
@@ -1367,6 +1370,31 @@ public class OutsidePlugin extends Plugin
 			qs[i] = client.getVarbitValue(amounts[i]);
 		}
 		return Kit.items(ids, qs);
+	}
+
+	/** The bolt pouch's list (the game's enum 336: a slot's number, 1 to 87, to the bolt it holds; no name in RuneLite's
+	 *  EnumID). Read from the game's files 12/03/2026: the pouch's own window looks each slot up in it (client script
+	 *  4047, called by its onLoad, 4040), so 58 is dragon bolts, 78 ruby dragon bolts (e), 82 the bolt rack. */
+	static final int BOLT_POUCH_ENUM = 336;
+
+	/** The bolt pouch's four slots, in their places (as the game keeps them, in varbits, its window's script reads them
+	 *  so): the first three its bolts, the fourth the extra ammo (InterfaceID.XbowsPouch's BOLT_4 under EXTRA_AMMO). */
+	private JsonElement boltPouch()
+	{
+		int[] types = {VarbitID.XBOWS_POUCH_SLOT1, VarbitID.XBOWS_POUCH_SLOT2, VarbitID.XBOWS_POUCH_SLOT3,
+			VarbitID.XBOWS_POUCH_SLOT4};
+		int[] amounts = {VarbitID.XBOWS_POUCH_NUM1, VarbitID.XBOWS_POUCH_NUM2, VarbitID.XBOWS_POUCH_NUM3,
+			VarbitID.XBOWS_POUCH_NUM4};
+		EnumComposition bolts = client.getEnum(BOLT_POUCH_ENUM);
+		int[] ids = new int[4];
+		int[] qs = new int[4];
+		for (int i = 0; i < 4; i++)
+		{
+			int type = client.getVarbitValue(types[i]);
+			ids[i] = type > 0 && bolts != null ? bolts.getIntValue(type) : -1;
+			qs[i] = client.getVarbitValue(amounts[i]);
+		}
+		return Kit.slots(ids, qs, 4);
 	}
 
 	/** Their own experience (the activity's skilling). */

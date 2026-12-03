@@ -62,7 +62,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "items",
 		name = "Gear and inventory",
-		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch and quiver",
+		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch, bolt pouch and quiver",
 		position = 0,
 		section = shownSection
 	)
