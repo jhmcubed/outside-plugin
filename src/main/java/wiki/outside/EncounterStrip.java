@@ -79,6 +79,11 @@ final class EncounterStrip
 		String trip;
 		int tripNo;
 		String tripEnd;
+		/** (not strip.js's; 12/03/2026, the chat's !outside) the collection log slots the game said it added in it ("New
+		 *  item added to your collection log: …"), in order, at most SLOTS_MOST, and the kill count the game gave with
+		 *  the first of them (no slot: its last count line), 0 for none */
+		final List<String> slots = new ArrayList<>();
+		int kc;
 
 		boolean diedIn()
 		{
@@ -570,6 +575,36 @@ final class EncounterStrip
 			{
 				deadIds.add(key(Js.get(who, "id")));
 			}
+			if ("chat".equals(e) && "GAMEMESSAGE".equals(Js.get(o, "type")) && Js.get(o, "text") instanceof String)
+			{
+				chatLine((String) Js.get(o, "text"));
+			}
+		}
+
+		private int lastCount;
+
+		/** A game message: a collection log slot filled, or a kill's count (the chat's !outside, 12/03/2026). */
+		private void chatLine(String text)
+		{
+			Matcher m = SLOT_LINE.matcher(text);
+			if (m.matches())
+			{
+				String name = m.group(1).replaceAll("[\\x00-\\x1f\\x7f]", " ").trim();
+				if (s.slots.isEmpty() && lastCount > 0)
+				{
+					s.kc = lastCount;
+				}
+				if (!name.isEmpty() && s.slots.size() < SLOTS_MOST && !s.slots.contains(name))
+				{
+					s.slots.add(name.length() > SLOT_NAME_MOST ? name.substring(0, SLOT_NAME_MOST) : name);
+				}
+				return;
+			}
+			int n = killCount(text);
+			if (n > 0)
+			{
+				lastCount = n;
+			}
 		}
 
 		Summary finish()
@@ -587,6 +622,10 @@ final class EncounterStrip
 			}
 			String named = foes(byName);
 			s.foe = !named.isEmpty() ? named : Js.truthy(s.label) ? s.label : "a fight";
+			if (s.kc == 0)
+			{
+				s.kc = lastCount;
+			}
 			for (Object n : foeList(byName))
 			{
 				s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
@@ -650,7 +689,49 @@ final class EncounterStrip
 			}
 			o.put("trip", t);
 		}
+		if (!s.slots.isEmpty())
+		{
+			// (the slots it filled, so the chat's !outside names the kill each came from: the relay's log.ts)
+			o.put("slots", new ArrayList<Object>(s.slots));
+		}
+		if (s.kc > 0)
+		{
+			o.put("kc", (double) s.kc);
+		}
 		return Js.stringify(o);
+	}
+
+	/** The game's line when a collection log slot is filled (its chat message, which the game's "Collection log - New
+	 *  addition notification" setting turns on; RuneLite's and Dink's read the same line) */
+	static final Pattern SLOT_LINE = Pattern.compile("^New item added to your collection log: (.+?)\\s*$");
+	/** at most this many slots a fight names (the relay's FIGHT_SLOTS_MOST), each at most this long */
+	static final int SLOTS_MOST = 20, SLOT_NAME_MOST = 60;
+
+	/** The count a kill's count line gives ("Your Nex kill count is: 1,198." gives 1198), or -1: not one (Encounters'
+	 *  killName: a lap's, a ticket's or a harvest's isn't). */
+	static int killCount(String text)
+	{
+		if (Encounters.killName(text) == null)
+		{
+			return -1;
+		}
+		Matcher m = Encounters.KILL_LINE.matcher(text);
+		if (!m.matches())
+		{
+			m = Encounters.CHALLENGE_LINE.matcher(text);
+			if (!m.matches())
+			{
+				return -1;
+			}
+		}
+		try
+		{
+			return Integer.parseInt(m.group(2).replace(",", ""));
+		}
+		catch (NumberFormatException ex)
+		{
+			return -1;
+		}
 	}
 
 	/**

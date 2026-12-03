@@ -278,6 +278,25 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
+	// (12/03/2026, Jace: RuneProfile's "!log nex" for Outside; its own command, since RuneLite keeps one a name: LogCommand)
+	@ConfigItem(
+		keyName = "logCommand",
+		name = "Answer !outside in the chat",
+		description = "On (to begin with): when anyone types !outside and a collection log page in the chat (!outside nex,"
+			+ " !outside cox; !outside missing nex for what they haven't had; !outside alone for their log's count), your"
+			+ " chat shows that page of the collection log on their Outside page in place of the line: how many of its slots"
+			+ " they have, their kill count and each item they've had. Only pages open to anyone and proven theirs answer",
+		warning = "On, when someone types !outside in your chat, their name and the page they asked for go to the Outside"
+			+ " relay, a server not controlled or verified by the RuneLite developers, to fetch the answer (as with any"
+			+ " website, it sees your IP address).",
+		position = 13,
+		section = shownSection
+	)
+	default boolean logCommand()
+	{
+		return true;
+	}
+
 	// (11/21/2026, ghillie's claude/outstation.md, "Encounters on Outside: the night's design": Encounter Recorder's
 	// recorder folded in, its files on this computer; round two, each one up by itself unless that's switched off)
 	@ConfigItem(

@@ -61,6 +61,17 @@ final class EncounterShelf
 		int tripNo;
 		/** (11/30/2026) on the page only, its recording no longer on this computer (file: PAGE + its id) */
 		boolean pageOnly;
+		/** (12/03/2026, the side tab's views: Jace, "yes, please proceed") the page keeps it by itself, as its list says:
+		 *  it holds a boss's best time, or it filled these collection log slots (empty: none); and whether it's among the
+		 *  newest LISTED here (the Recent view) */
+		boolean best, recent;
+		List<String> slots = java.util.Collections.emptyList();
+
+		/** Whether the page keeps it past its days, for any reason: kept for good, featured, a boss's best, a log slot's. */
+		boolean stays()
+		{
+			return kept || featured || best || !slots.isEmpty();
+		}
 
 		Row(String file, String who, LocalDateTime when, int ticks, boolean died, boolean killed, String player, String fight,
 			String channel, Boolean shown)
@@ -233,14 +244,15 @@ final class EncounterShelf
 	static final String PAGE = "page:";
 	private final Map<String, JsonObject> pageOnly = new java.util.LinkedHashMap<>();
 
-	/** What the size cap leaves: those being written or packed, and what's kept for good or featured on the page (the
-	 *  page has them anyway, but the files of a player's best fights are worth keeping here; 11/30/2026). */
+	/** What the size cap leaves: those being written or packed, and what the page keeps past its days: kept for good,
+	 *  featured, a boss's best or a fight that filled a collection log slot (the page has them anyway, but the files of a
+	 *  player's best fights are worth keeping here; 11/30/2026, and 12/03/2026 for the bests and the slots'). */
 	private Collection<String> spared(Collection<String> busy) throws IOException
 	{
 		Set<String> keep = new HashSet<>(busy);
 		for (Map.Entry<String, JsonElement> en : index().entrySet())
 		{
-			if (en.getValue().isJsonObject() && (bool(en.getValue().getAsJsonObject(), "kept") || bool(en.getValue().getAsJsonObject(), "featured")))
+			if (en.getValue().isJsonObject() && stays(en.getValue().getAsJsonObject()))
 			{
 				keep.add(en.getKey());
 				// (a kept recording's earlier parts with it)
@@ -405,13 +417,14 @@ final class EncounterShelf
 			int recent = 0;
 			for (Filepath f : all)
 			{
-				if (recent >= LISTED)
+				boolean newest = recent < LISTED;
+				if (!newest)
 				{
-					// (past the newest, only what's kept for good or featured on the page: the side tab's Kept for good
-					// shows them however old; 11/30/2026, Jace: "my 'the fractured archive' encounter that i kept ... does
-					// not appear at the top")
+					// (past the newest, only what the page keeps past its days: the side tab's Kept for good, Best times
+					// and Collection log show them however old; 11/30/2026, Jace: "my 'the fractured archive' encounter
+					// that i kept ... does not appear at the top")
 					JsonObject old = entry(f.getFileName());
-					if (old == null || !(bool(old, "kept") || bool(old, "featured")))
+					if (old == null || !stays(old))
 					{
 						continue;
 					}
@@ -441,8 +454,9 @@ final class EncounterShelf
 				{
 					r = withTicks(r, (int) chainSummary(dir(), f.getFileName())[1]);
 				}
+				r.recent = newest;
 				out.add(r);
-				recent += r.kept || r.featured ? 0 : 1;
+				recent += newest ? 1 : 0;
 			}
 			int files = out.size();
 			for (Map.Entry<String, JsonObject> en : pageOnly.entrySet())
@@ -454,6 +468,8 @@ final class EncounterShelf
 					str(e, "fight"), str(e, "channel"), e.has("shown") ? e.get("shown").getAsBoolean() : null);
 				r.kept = bool(e, "kept");
 				r.featured = bool(e, "featured");
+				r.best = bool(e, "best");
+				r.slots = strs(e, "slots");
 				r.pageOnly = true;
 				out.add(r);
 			}
@@ -477,6 +493,8 @@ final class EncounterShelf
 			e.has("shown") ? e.get("shown").getAsBoolean() : null);
 		r.kept = bool(e, "kept");
 		r.featured = bool(e, "featured");
+		r.best = bool(e, "best");
+		r.slots = strs(e, "slots");
 		r.send = str(e, "send");
 		r.why = str(e, "why");
 		r.moment = f.getParent().joinSegment(momentName(f.getFileName())).isFile();
@@ -492,6 +510,9 @@ final class EncounterShelf
 		Row n = new Row(r.file, r.who, r.when, ticks, r.died, r.killed, r.player, r.fight, r.channel, r.shown);
 		n.kept = r.kept;
 		n.featured = r.featured;
+		n.best = r.best;
+		n.slots = r.slots;
+		n.recent = r.recent;
 		n.send = r.send;
 		n.why = r.why;
 		n.moment = r.moment;
@@ -538,6 +559,48 @@ final class EncounterShelf
 	private static boolean bool(JsonObject e, String k)
 	{
 		return e.has(k) && e.get(k).isJsonPrimitive() && e.get(k).getAsBoolean();
+	}
+
+	/** An entry's list of words (none: empty). */
+	private static List<String> strs(JsonObject e, String k)
+	{
+		if (!e.has(k) || !e.get(k).isJsonArray())
+		{
+			return java.util.Collections.emptyList();
+		}
+		List<String> out = new ArrayList<>();
+		for (JsonElement x : e.getAsJsonArray(k))
+		{
+			if (x.isJsonPrimitive())
+			{
+				out.add(x.getAsString());
+			}
+		}
+		return java.util.Collections.unmodifiableList(out);
+	}
+
+	/** Whether the page keeps an entry's fight past its days (Row.stays, from the index). */
+	private static boolean stays(JsonObject e)
+	{
+		return bool(e, "kept") || bool(e, "featured") || bool(e, "best") || !strs(e, "slots").isEmpty();
+	}
+
+	/** The page's own marks on an entry (12/03/2026): a boss's best, the log slots it filled; set or taken off. */
+	private static boolean pageMarks(JsonObject e, boolean best, List<String> slots)
+	{
+		boolean changed = best ? set(e, "best", true) : e.remove("best") != null;
+		if (slots == null || slots.isEmpty())
+		{
+			changed |= e.remove("slots") != null;
+		}
+		else if (!slots.equals(strs(e, "slots")))
+		{
+			com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+			slots.forEach(a::add);
+			e.add("slots", a);
+			changed = true;
+		}
+		return changed;
 	}
 
 	/**
@@ -653,6 +716,8 @@ final class EncounterShelf
 				e.remove("channel");
 				e.remove("kept");
 				e.remove("featured");
+				e.remove("best");
+				e.remove("slots");
 			}
 			else
 			{
@@ -682,6 +747,14 @@ final class EncounterShelf
 	 *  page's list has them): a recording that went up before the index kept its id, or whose answer never came, is that
 	 *  fight's (11/30/2026, Jace's featured Fractured Archive raid of 11/21, not in Kept for good). */
 	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Map<String, String> foes, Runnable then)
+	{
+		reconcile(channel, fights, times, foes, new java.util.HashMap<>(), then);
+	}
+
+	/** As above, each fight's marks {shown, kept for good, featured, a boss's best} (the fourth may be left off: false),
+	 *  and the collection log slots each filled ({@code slots}: id to names, as the page's list has them; 12/03/2026). */
+	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Map<String, String> foes,
+		Map<String, List<String>> slots, Runnable then)
 	{
 		run("reading what's on the page", () ->
 		{
@@ -772,7 +845,7 @@ final class EncounterShelf
 				{
 					continue;
 				}
-				// (each: shown, kept for good, featured)
+				// (each: shown, kept for good, featured, a boss's best)
 				boolean[] on = fights.get(id);
 				if (on == null)
 				{
@@ -780,6 +853,8 @@ final class EncounterShelf
 					e.remove("channel");
 					e.remove("kept");
 					e.remove("featured");
+					e.remove("best");
+					e.remove("slots");
 					// (taken down there: never sent again by itself)
 					if (EncounterQueue.SENT.equals(str(e, "send")))
 					{
@@ -788,9 +863,10 @@ final class EncounterShelf
 					changed = true;
 					continue;
 				}
-				changed |= set(e, "shown", on[0]) | set(e, "kept", on[1]) | set(e, "featured", on[2]);
+				changed |= set(e, "shown", on[0]) | set(e, "kept", on[1]) | set(e, "featured", on[2])
+					| pageMarks(e, on.length > 3 && on[3], slots.get(id));
 			}
-			// (what's kept for good or featured there that no recording here is: its own row, from the page's list)
+			// (what the page keeps past its days that no recording here is: its own row, from the page's list)
 			Set<String> here = new HashSet<>();
 			for (Map.Entry<String, JsonElement> en : index().entrySet())
 			{
@@ -807,7 +883,9 @@ final class EncounterShelf
 			for (Map.Entry<String, boolean[]> f : fights.entrySet())
 			{
 				boolean[] on = f.getValue();
-				if (here.contains(f.getKey()) || !(on[1] || on[2]))
+				boolean best = on.length > 3 && on[3];
+				List<String> filled = slots.getOrDefault(f.getKey(), java.util.Collections.emptyList());
+				if (here.contains(f.getKey()) || !(on[1] || on[2] || best || !filled.isEmpty()))
 				{
 					continue;
 				}
@@ -817,6 +895,7 @@ final class EncounterShelf
 				e.addProperty("shown", on[0]);
 				e.addProperty("kept", on[1] || on[2]);
 				e.addProperty("featured", on[2]);
+				pageMarks(e, best, filled);
 				e.addProperty("who", foes.getOrDefault(f.getKey(), "a fight"));
 				double[] t = times.get(f.getKey());
 				if (t != null)
