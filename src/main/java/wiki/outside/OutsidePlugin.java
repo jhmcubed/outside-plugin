@@ -124,7 +124,7 @@ public class OutsidePlugin extends Plugin
 	static final long UPDATE_EVERY_MS = 60_000L;
 	/** what a snapshot carries (the rest of read()'s fields are the socket's) */
 	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel", "quiver",
-		"charges", "skills", "quests", "diaries", "combat", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
+		"charges", "skills", "quests", "diaries", "combat", "music", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
 
 	@Inject
 	private Client client;
@@ -196,6 +196,9 @@ public class OutsidePlugin extends Plugin
 	// (quests and diaries, read again when what they depend on changes, or every 5 minutes; the slayer task's names
 	// looked up again when its varps change; 11/15/2026)
 	private JsonObject questsSeen, diariesSeen, slayerSeen;
+	/** the music cape's count as last read, and what it was read at (Progress.musicKey) */
+	private JsonArray musicSeen;
+	private long musicKey;
 	private long progressSig = Long.MIN_VALUE;
 	private int progressAt = -1;
 	private String slayerKey;
@@ -1305,6 +1308,24 @@ public class OutsidePlugin extends Plugin
 			m.put("combat", JsonNull.INSTANCE);
 			m.put("clog", JsonNull.INSTANCE);
 			m.put("counts", JsonNull.INSTANCE);
+		}
+		// (12/03/2026, update 9: the music cape's count, for the page's music badge; counted again when a track unlocks)
+		if (config.music())
+		{
+			long k = Progress.musicKey(client);
+			if (k != musicKey || musicSeen == null)
+			{
+				musicKey = k;
+				musicSeen = Progress.readMusic(client);
+			}
+			if (musicSeen != null)
+			{
+				m.put("music", musicSeen);
+			}
+		}
+		else
+		{
+			m.put("music", JsonNull.INSTANCE);
 		}
 		if (config.slayer())
 		{
@@ -2666,6 +2687,7 @@ public class OutsidePlugin extends Plugin
 		questsSeen = null;
 		slayerKey = null;
 		slayerSeen = null;
+		musicSeen = null;
 		Attach any = Attach.parse(stationKey(), gson), a = key();
 		// (a page under the name's old form: moved to the name as it is, once a session)
 		if (a != null && character != null && !a.getChannel().equalsIgnoreCase(character) && !movedThisSession)

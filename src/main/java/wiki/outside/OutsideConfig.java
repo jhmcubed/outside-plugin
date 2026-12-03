@@ -110,6 +110,21 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
+	// (12/03/2026, update 9: the music cape's count, for the page's music badge; Progress.readMusic. Position 3 with the
+	// slayer task: "Music tracks" sorts before it, so it comes after quests and diaries)
+	@ConfigItem(
+		keyName = "music",
+		name = "Music tracks",
+		description = "How many music tracks you've unlocked and how many the music cape needs (every track but the"
+			+ " holiday ones), as the game's music tab counts them",
+		position = 3,
+		section = shownSection
+	)
+	default boolean music()
+	{
+		return true;
+	}
+
 	@ConfigItem(
 		keyName = "presence",
 		name = "What I'm doing",

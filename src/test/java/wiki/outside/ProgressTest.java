@@ -10,7 +10,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Quests, diaries, combat achievements and the slayer task (11/15/2026): the shapes docs/protocol.md gives them. */
+/** Quests, diaries, combat achievements and the slayer task (11/15/2026), and the music cape's count (12/03/2026): the
+ *  shapes docs/protocol.md gives them. */
 public class ProgressTest
 {
 	@Test
@@ -92,6 +93,48 @@ public class ProgressTest
 		assertEquals("[\"Bear Your Soul\"]", q.getAsJsonArray("mini").toString());
 		assertEquals(5, q.getAsJsonObject("qp").get("Dragon Slayer II").getAsInt());
 		assertTrue(!q.getAsJsonObject("qp").has("Bear Your Soul"));
+	}
+
+	/** A track: hidden, holiday, release type, restricted, unlocked from the start, [index, bit]. */
+	private static Progress.Track track(boolean hidden, int holiday, int release, boolean restricted, boolean automatic, int index, int bit)
+	{
+		return new Progress.Track(hidden, holiday, release, restricted, automatic, index, bit);
+	}
+
+	@Test
+	public void theMusicCapesCountIsTheTabsWithoutTheHolidayTracks()
+	{
+		// (12/03/2026, update 9: the music tab's "Unlocked: X / Y" (the game's proc 9290), without holiday types 1 to 3)
+		int[] varps = new int[Progress.MUSIC_VARPS.length];
+		varps[0] = 0b101;          // (MUSICMULTI_1: bits 0 and 2)
+		varps[27] = 1 << 31;       // (MUSICMULTI_28: bit 31)
+		assertEquals("[4,7]", Progress.music(Progress.musicCount(Arrays.asList(
+			track(false, -1, 1, false, false, 1, 0),    // unlocked
+			track(false, -1, 1, false, false, 1, 1),    // not
+			track(false, -1, 1, false, false, 28, 31),  // unlocked, in the last varp
+			track(false, -1, 1, false, true, 1, 1),     // unlocked from the start
+			track(false, -1, 1, false, false, -1, -1),  // no varp: unlocked, as the game has it
+			track(false, -1, 1, true, false, 1, 2),     // restricted on this world: needed, never counted unlocked
+			track(false, 4, 1, false, false, 1, 3),     // Museum Medley (the birthday's, 4): needed
+			track(false, 3, 1, false, false, 1, 0),     // a Christmas track, unlocked: not needed, not counted
+			track(false, 1, 1, false, false, 1, 0),     // an Easter one
+			track(true, -1, 1, false, false, 1, 0)      // hidden: not listed
+		), varps)).toString());
+		// (not out yet, release type 0: needed, never unlocked; as the game's Y counts it)
+		assertEquals("[0,1]", Progress.music(Progress.musicCount(Collections.singletonList(track(false, -1, 0, false, false, 1, 0)), varps)).toString());
+		assertEquals("[0,0]", Progress.music(Progress.musicCount(Collections.emptyList(), varps)).toString());
+	}
+
+	@Test
+	public void aTrackInAVarpPastThoseKnownSendsNothing()
+	{
+		// (the game has added a varp: rather nothing than a wrong count; though a holiday or hidden one isn't looked at)
+		int[] varps = new int[Progress.MUSIC_VARPS.length];
+		assertEquals(null, Progress.musicCount(Collections.singletonList(track(false, -1, 1, false, false, 29, 0)), varps));
+		assertEquals("[0,0]", Progress.music(Progress.musicCount(Collections.singletonList(track(true, -1, 1, false, false, 29, 0)), varps)).toString());
+		assertEquals(28, Progress.MUSIC_VARPS.length);
+		assertEquals(20, Progress.MUSIC_VARPS[0]);
+		assertEquals(6014, Progress.MUSIC_VARPS[27]);
 	}
 
 	@Test
