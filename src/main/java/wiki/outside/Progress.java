@@ -502,8 +502,8 @@ final class Progress
 			{
 				// (unset columns as the table's defaults: not hidden, no holiday, release type 1, not unlocked from the start,
 				// no varp [-1, -1])
-				Object[] v = c.getDBTableField(row, DBTableID.Music.COL_VARIABLE, 0);
-				int index = v != null && v.length > 1 ? intOf(v[0], -1) : -1, bit = v != null && v.length > 1 ? intOf(v[1], -1) : -1;
+				int[] varbit = musicVar(c, row);
+				int index = varbit[0], bit = varbit[1];
 				tracks.add(new Track(boolOf(field(c, row, DBTableID.Music.COL_HIDDEN), false), intOf(field(c, row, DBTableID.Music.COL_HOLIDAY), -1),
 					intOf(field(c, row, DBTableID.Music.COL_RELEASE_TYPE), 1), sailingOff && sailing(c, row),
 					boolOf(field(c, row, DBTableID.Music.COL_AUTOMATIC_UNLOCK), false), index, bit));
@@ -520,6 +520,33 @@ final class Progress
 		{
 			return null;
 		}
+	}
+
+	/** A track's [index, bit] (its `variable`), [-1, -1] with none. RuneLite gives a two-value column a value at a time
+	 *  (12/03/2026, the local world: getDBTableField(row, variable, 0) [24], (…, 1) [4], for the cache's [24, 4]); the pair
+	 *  whole at 0 is taken too. */
+	static int[] musicVar(Client c, int row)
+	{
+		Object[] v = c.getDBTableField(row, DBTableID.Music.COL_VARIABLE, 0);
+		if (v != null && v.length > 1)
+		{
+			return new int[]{intOf(v[0], -1), intOf(v[1], -1)};
+		}
+		int index = v == null || v.length == 0 ? -1 : intOf(v[0], -1);
+		if (index < 0)
+		{
+			return new int[]{-1, -1};
+		}
+		Object[] b;
+		try
+		{
+			b = c.getDBTableField(row, DBTableID.Music.COL_VARIABLE, 1);
+		}
+		catch (RuntimeException e)
+		{
+			b = null;
+		}
+		return new int[]{index, b == null || b.length == 0 ? -1 : intOf(b[0], -1)};
 	}
 
 	/** A track restricted to Sailing (any of its restricted content RESTRICT_SAILING, as the game's proc 8943 reads them). */
