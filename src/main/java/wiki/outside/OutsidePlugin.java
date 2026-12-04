@@ -44,6 +44,7 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.ActorDeath;
@@ -706,6 +707,8 @@ public class OutsidePlugin extends Plugin
 	private final List<String> clogNew = new ArrayList<>();
 	/** kill counts and clue counts as the chat says them, kept per account (Counts; 11/16/2026) */
 	private final Counts counts = new Counts();
+	/** each group boss kill's share of the drop chance, for the page's dryness (BossShare; 12/04/2026) */
+	private final BossShare bossShare = new BossShare();
 
 	/** The item a chat line says was added to the collection log, or null. */
 	static String clogAdded(String line)
@@ -1295,6 +1298,11 @@ public class OutsidePlugin extends Plugin
 			}
 			// (kill counts and clue counts, as the chat last said each; kept on this RuneLite's profile)
 			JsonObject c = counts.json();
+			// (the Group boss contribution switch off: the shares kept here, not sent)
+			if (c != null && !config.contribution())
+			{
+				c.remove("shares");
+			}
 			if (c != null)
 			{
 				m.put("counts", c);
@@ -1486,7 +1494,25 @@ public class OutsidePlugin extends Plugin
 					clogNew.add(added);
 				}
 			}
-			if (counts.take(Text.removeTags(e.getMessage())))
+			boolean countsChanged = counts.take(Text.removeTags(e.getMessage()));
+			// (a group boss's kill closed, its share counted; or Nex's MVP line, its bonus added to the kill just closed)
+			if (config.contribution())
+			{
+				BossShare.Kill k = bossShare.line(Text.removeTags(e.getMessage()), System.currentTimeMillis());
+				if (k != null)
+				{
+					if (k.pet < 0)
+					{
+						counts.shareMore(k.boss.name, k.share);
+					}
+					else
+					{
+						counts.shareKill(k.boss.name, k.share, k.pet);
+					}
+					countsChanged = true;
+				}
+			}
+			if (countsChanged)
 			{
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
 			}
@@ -4038,6 +4064,57 @@ public class OutsidePlugin extends Plugin
 			readyStale = true;
 			panel.proof(proofState, STALE);
 		}
+	}
+
+	/**
+	 * A hit on an NPC at a group boss's fight, anyone's: the kill's whole, and the player's own share of it (BossShare).
+	 * Nex's by her chamber; the Hueycoatl's and the Nightmare's by the NPC, the Nightmare's adds only while she's about;
+	 * the players about with it, for the Nightmare's team.
+	 */
+	private void shareHit(HitsplatApplied e)
+	{
+		if (!config.contribution() || !(e.getActor() instanceof NPC))
+		{
+			return;
+		}
+		Player me = client.getLocalPlayer();
+		if (me == null || me.getWorldLocation() == null)
+		{
+			return;
+		}
+		// (a heal isn't damage: Nex's blood siphon heals her)
+		if (e.getHitsplat().getHitsplatType() == net.runelite.api.HitsplatID.HEAL)
+		{
+			return;
+		}
+		// (the game colours some names: the Nightmare's totems are "<col=00ffff>Totem</col>", seen in the local world)
+		String npc = e.getActor().getName() == null ? null : Text.removeTags(e.getActor().getName());
+		boolean nightmare = false;
+		if (npc != null && BossShare.NIGHTMARE.npcs.contains(npc))
+		{
+			for (NPC n : client.getTopLevelWorldView().npcs())
+			{
+				if (n.getName() != null && "The Nightmare".equals(Text.removeTags(n.getName())))
+				{
+					nightmare = true;
+					break;
+				}
+			}
+		}
+		BossShare.Boss b = BossShare.forHit(npc, me.getWorldLocation().getRegionID(), nightmare);
+		if (b == null)
+		{
+			return;
+		}
+		int players = b.team ? (int) client.getTopLevelWorldView().players().stream().count() : 1;
+		bossShare.hit(b, e.getHitsplat().getAmount(), e.getHitsplat().isMine(), npc, players, System.currentTimeMillis());
+	}
+
+	/** A hitsplat, anyone's: to each part that reads them (a group boss's kill's share, shareHit). */
+	@Subscribe
+	public void onHitsplatApplied(HitsplatApplied e)
+	{
+		shareHit(e);
 	}
 
 	/**

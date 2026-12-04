@@ -128,6 +128,22 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
+	// (12/04/2026, Jace: mass Nex's uniques split by the damage each player did, then the Hueycoatl and the Nightmare;
+	// BossShare. Position 3 with the slayer task and the music tracks)
+	@ConfigItem(
+		keyName = "contribution",
+		name = "Group boss contribution",
+		description = "Your share of each kill's damage at Nex, the Hueycoatl and the Nightmare (with Nex's MVP and the"
+			+ " Nightmare's team size), so your page counts how dry you are for their drops by your share of each kill's"
+			+ " chance, as the game splits it, not as if you'd killed them alone",
+		position = 3,
+		section = shownSection
+	)
+	default boolean contribution()
+	{
+		return true;
+	}
+
 	@ConfigItem(
 		keyName = "presence",
 		name = "What I'm doing",
