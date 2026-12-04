@@ -321,6 +321,58 @@ public class EncounterQueueTest
 	}
 
 	@Test
+	public void recentCountsATripOnce() throws Exception
+	{
+		// (12/04/2026: a Nex trip of 25 kills, then one death, then a trip of 4, filled the 30 listed and showed three
+		// cards, the older trips on the page only "older in the folder". Recent counts cards, a trip one, so a long trip
+		// leaves room for the rest; and a trip is listed whole)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		long at = 1764800000000L;
+		int n = 0;
+		// (oldest first: 40 trips of 3, then one of 25 newest)
+		for (int t = 0; t < 40; t++)
+		{
+			for (int k = 1; k <= 3; k++)
+			{
+				tripRecording(enc, String.format("20261201-%06d-Nex.jsonl.gz", n++), "trip-" + t, k, at + n * 60_000L);
+			}
+		}
+		for (int k = 1; k <= 25; k++)
+		{
+			tripRecording(enc, String.format("20261201-%06d-Nex.jsonl.gz", n++), "trip-long", k, at + n * 60_000L);
+		}
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		List<Integer> more = new java.util.ArrayList<>();
+		List<EncounterShelf.Row> rows = await(c -> shelf.list(Collections.emptySet(), (r, m) -> { more.add(m); c.accept(r); }, p -> c.accept(null)));
+		List<EncounterShelf.Row> recent = new java.util.ArrayList<>();
+		rows.stream().filter(r -> r.recent).forEach(recent::add);
+		assertEquals(EncounterShelf.LISTED, OutsidePanel.viewCount(OutsidePanel.VIEW_RECENT, recent));
+		assertEquals(25, recent.stream().filter(r -> "trip-long".equals(r.trip)).count());
+		// (the long trip and 29 trips of 3, each whole)
+		assertEquals(25 + 29 * 3, recent.size());
+		java.util.Map<String, Long> perTrip = new java.util.HashMap<>();
+		recent.forEach(r -> perTrip.merge(r.trip, 1L, Long::sum));
+		assertTrue(perTrip.toString(), perTrip.entrySet().stream().allMatch(e -> e.getKey().equals("trip-long") ? e.getValue() == 25 : e.getValue() == 3));
+		assertEquals(Integer.valueOf(n - recent.size()), more.get(0));
+	}
+
+	/** a recording of a trip, already summarized with its trip */
+	private static void tripRecording(Path enc, String name, String trip, int no, long at) throws IOException
+	{
+		recording(enc, name, "sburb", at);
+		Path idx = enc.resolve(EncounterFiles.INDEX);
+		JsonObject all = new Gson().fromJson(new String(Files.readAllBytes(idx), StandardCharsets.UTF_8), JsonObject.class);
+		JsonObject e = all.getAsJsonObject(name);
+		e.addProperty("who", "Nex");
+		e.addProperty("killed", true);
+		e.addProperty("tripRead", true);
+		e.addProperty("trip", trip);
+		e.addProperty("tripNo", no);
+		Files.write(idx, new Gson().toJson(all).getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
 	public void thePageKeepsBestsAndLogSlotsByThemselves() throws Exception
 	{
 		// (12/03/2026, the side tab's views: a boss's best and a fight that filled a collection log slot are kept by the

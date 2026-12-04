@@ -212,6 +212,13 @@ public final class Attach
 		return keepUrl("x").replaceFirst("/keep/[^?]*\\?", "/fights/" + enc(channel) + "?");
 	}
 
+	/** The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts): http(s)://…/fights/<channel>?key=…&discord=1,
+	 *  its owner's setting read (GET) or changed (POST), and with {@code test} a test message sent. */
+	public String discordUrl(boolean test)
+	{
+		return fightsUrl() + "&discord=1" + (test ? "&test=1" : "");
+	}
+
 	/** One of them shown to anyone or kept to themselves (POST): http(s)://…/fights/<channel>/<id>?key=…&public=1|0. */
 	public String fightUrl(String id, boolean shown)
 	{

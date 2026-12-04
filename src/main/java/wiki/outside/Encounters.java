@@ -315,6 +315,58 @@ final class Encounters
 	static final Pattern PET_NAMED = Pattern.compile("^(?:New item added to your collection log|Untradeable drop): (.+?)\\s*$");
 	/** ticks after a pet's line within which it appears (beside them, or in the backpack) */
 	static final int PET_WAIT = 8;
+	// ---- glimpses (update 10, 12/04/2026; ghillie's claude/outstation-log.md, "For update 7 (saved 11/21/2026, not
+	// built): more than fights as encounters"; Jace picked the name: "glimpses"): a moment outside a fight that the
+	// player ticked (a pet, a level, a collection log slot, a combat task), recorded from the game's own line for
+	// GLIMPSE_TICKS (a pet's till it's seen), with its scene moment, and sent as an encounter is, marked a glimpse.
+	// Never during an encounter (the encounter has it already), never in the Wilderness or PvP.
+	static final String GLIMPSE_PET = "pet", GLIMPSE_LEVEL = "level", GLIMPSE_SLOT = "slot", GLIMPSE_TASK = "task";
+	/** ticks a glimpse records after its line (about 4 seconds: a level's fireworks, a slot's item, a pet coming) */
+	static final int GLIMPSE_TICKS = 7;
+	/** the game's level-up line ("Congratulations, you've just advanced your Fishing level. You are now level 99.") */
+	static final Pattern LEVEL_LINE = Pattern.compile("^Congratulations, you've just advanced your (.+?) level\\. You are now level (\\d+)\\.?.*$");
+	/** the game's combat task line ("Congratulations, you've completed an elite combat task: Perfect Zulrah (2 points).") */
+	static final Pattern TASK_LINE = Pattern.compile("^Congratulations, you've completed an? (easy|medium|hard|elite|master|grandmaster) combat task: (.+?)(?: \\(\\d+ points?\\))?\\.?$");
+	/** the collection log's line (EncounterStrip's SLOT_LINE) */
+	static final Pattern SLOT_LINE = Pattern.compile("^New item added to your collection log: (.+?)\\s*$");
+
+	/** A game message as a glimpse: {kind, label, level (0 but for a level)}, or null for none. */
+	static Object[] glimpseOf(String text)
+	{
+		if (text == null)
+		{
+			return null;
+		}
+		if (PET_LINE.matcher(text).matches())
+		{
+			return new Object[]{GLIMPSE_PET, "a pet", 0};
+		}
+		Matcher m = LEVEL_LINE.matcher(text);
+		if (m.matches())
+		{
+			int level;
+			try
+			{
+				level = Integer.parseInt(m.group(2));
+			}
+			catch (NumberFormatException ex)
+			{
+				return null;
+			}
+			return new Object[]{GLIMPSE_LEVEL, m.group(1) + " level " + level, level};
+		}
+		m = SLOT_LINE.matcher(text);
+		if (m.matches())
+		{
+			return new Object[]{GLIMPSE_SLOT, m.group(1), 0};
+		}
+		m = TASK_LINE.matcher(text);
+		if (m.matches())
+		{
+			return new Object[]{GLIMPSE_TASK, m.group(2), 0};
+		}
+		return null;
+	}
 	/** after the click on a corpse's Destroy, the ticks within which its going is the destroying (a prompt answered) */
 	static final int DESTROY_WAIT = 100;
 
@@ -438,6 +490,12 @@ final class Encounters
 		 *  none); asked on the client's thread, answered on whichever (11/21/2026, round three: the reward window as the
 		 *  player saw it) */
 		void picture(java.awt.Rectangle bounds, java.util.function.Consumer<byte[]> done);
+
+		/** whether a glimpse of this kind is ticked ("Glimpses" and its kind's switch; a level from the setting's level up) */
+		default boolean glimpse(String kind, int level)
+		{
+			return false;
+		}
 	}
 
 	private final Client client;
@@ -581,6 +639,9 @@ final class Encounters
 	private int runOut;
 	/** a run ended (or stopped by hand): none starts again till they're out of its instance */
 	private boolean runStopped;
+	/** the glimpse this recording is (its kind), or null; the glimpse asked for by the next start(); its end's tick */
+	private String glimpse, glimpseNext;
+	private int glimpseEnd = -1;
 
 	Encounters(Client client, net.runelite.client.callback.ClientThread clientThread, Gson gson, Host host)
 	{
@@ -784,6 +845,12 @@ final class Encounters
 			// (a run's: its own name, as the area is a boss's; round six)
 			header.addProperty("area", run.name);
 		}
+		glimpse = glimpseNext;
+		glimpseNext = null;
+		if (glimpse != null)
+		{
+			header.addProperty("glimpse", glimpse);
+		}
 		if (partNo > 1)
 		{
 			header.addProperty("part", partNo);
@@ -973,6 +1040,7 @@ final class Encounters
 			case "died":
 			case "failed":
 			case "stopped by hand":
+			case "glimpsed":
 				return true;
 			case "left":
 				return fought;
@@ -1023,8 +1091,9 @@ final class Encounters
 			visitArea = recArea;
 			visitLeftMs = System.currentTimeMillis();
 		}
-		else if (!split)
+		else if (!split && !"glimpsed".equals(reason))
 		{
+			// (a glimpse between a run's visits leaves the run as it was)
 			visitTrip = null;
 		}
 		// (its scene moment's makings: nothing from anywhere dangerous; the rest built on the plugin's moment thread)
@@ -1450,6 +1519,15 @@ final class Encounters
 			petLook();
 		}
 
+		// (a glimpse: its few ticks, and a pet's till it's seen; nothing else ends it)
+		if (glimpse != null)
+		{
+			if (whole() >= glimpseEnd && !petHolds())
+			{
+				stop("glimpsed", false);
+			}
+			return;
+		}
 		// (how it ends: the kill or a death a few ticks on, leaving, the listed NPCs gone)
 		if (endAt >= 0 && whole() >= endAt && petHolds())
 		{
@@ -3192,6 +3270,10 @@ final class Encounters
 				}
 			}
 		}
+		if (event.getType() == ChatMessageType.GAMEMESSAGE)
+		{
+			glimpseLine(text);
+		}
 		if (recording == null)
 		{
 			return;
@@ -3227,6 +3309,32 @@ final class Encounters
 			line.add("who", EncounterSnap.ref(client, speaker(event.getName())));
 		}
 		line.addProperty("text", kind == ChatKind.COMPLETION ? scrub(text, othersKnown()) : text);
+	}
+
+	/** A game message that may be a glimpse: one starts (outside an encounter, where one may start), or the one running
+	 *  waits its few ticks again for another (two levels at once). */
+	private void glimpseLine(String text)
+	{
+		Object[] g = glimpseOf(text);
+		if (g == null || !host.glimpse((String) g[0], (Integer) g[2]))
+		{
+			return;
+		}
+		if (recording != null)
+		{
+			if (glimpse != null)
+			{
+				glimpseEnd = Math.max(glimpseEnd, whole() + GLIMPSE_TICKS);
+			}
+			return;
+		}
+		if (!mayStart())
+		{
+			return;
+		}
+		glimpseNext = (String) g[0];
+		start((String) g[1], true, null, Collections.emptySet(), 1, null, null, 0);
+		glimpseEnd = whole() + GLIMPSE_TICKS;
 	}
 
 	// ---- a pet (11/21/2026, round four; Jace: "Pet rolls from bosses/raid loot chests are counted as moments,
