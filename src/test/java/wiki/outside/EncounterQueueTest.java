@@ -190,4 +190,152 @@ public class EncounterQueueTest
 		assertNull(EncounterQueueTest.<EncounterShelf.Due>await(c -> shelf.nextDue(now, "camo field", Collections.emptySet(), c)));
 		shelf.shutDown();
 	}
+
+	/** a recording in the folder as the recorder leaves one: packed (as a crash's leftover is, at the start), its name */
+	private static String packedRecording(Path root, Path enc, String name) throws Exception
+	{
+		Path plain = enc.resolve(name);
+		Files.write(plain, ("{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Phosani's Nightmare\",\"startedMs\":1795646372019,\"player\":\"camo field\"}\n"
+			+ "{\"t\":0,\"c\":2,\"e\":\"tick\"}\n{\"t\":1,\"c\":32,\"e\":\"tick\"}\n").getBytes(StandardCharsets.UTF_8));
+		Files.setLastModifiedTime(plain, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - EncounterFiles.IDLE_MS - 1000));
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		await(shelf, done -> shelf.tidy(200L << 20, Collections.emptySet(), false, done));
+		shelf.shutDown();
+		assertTrue(Files.exists(enc.resolve(name + EncounterFiles.EXT)));
+		return name + EncounterFiles.EXT;
+	}
+
+	/**
+	 * (11/26/2026, Don Danz's Phosani's Nightmare went up eleven hours after it ended saying only "no moment was made":
+	 * its moment's making never finished, and nothing said why) A recording whose moment was coming as RuneLite closed goes
+	 * up next time saying so; one whose moment couldn't be made says why; one made says nothing.
+	 */
+	@Test
+	public void aMomentNeverFinishedSaysWhyNextTime() throws Exception
+	{
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		String file = packedRecording(root, enc, "20261125-223932-Sisterhood-Sanctuary.jsonl");
+		// (it ends, its moment's coming; the client closes before it's made)
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		shelf.expect(file);
+		EncounterQueueTest.<JsonObject>await(c -> shelf.entryOf(file, c));
+		shelf.shutDown();
+		// (the next start: it goes up saying so, not "no moment was made")
+		EncounterShelf next = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		EncounterShelf.Prepared p = await(c -> next.prepare(file, c, null));
+		assertNull(p.moment);
+		assertEquals("RuneLite closed or the plugin stopped before its moment was made", p.momentWhy);
+		// (its making ended with a reason: that reason, and it's no longer due)
+		await(next, done -> next.moment(file, EncounterScene.none("the scene's buffer was full"), done));
+		p = await(c -> next.prepare(file, c, null));
+		assertEquals("the scene's buffer was full", p.momentWhy);
+		assertFalse(EncounterQueueTest.<JsonObject>await(c -> next.entryOf(file, c)).has("momentDue"));
+		next.shutDown();
+		// (nothing expected, nothing known: as before)
+		assertEquals("no moment was made", EncounterShelf.noMomentWhy(null, false, false));
+		assertEquals("its moment was too big or couldn't be read", EncounterShelf.noMomentWhy(new JsonObject(), true, false));
+		JsonObject due = new JsonObject();
+		due.addProperty("momentDue", true);
+		assertEquals("its moment was still being made", EncounterShelf.noMomentWhy(due, false, true));
+	}
+
+	/** (11/26/2026) A moment whose making fails anywhere still lets the recording's send go, saying why: a summary that
+	 *  can't be read once it's packed (it used to leave the recording marked as building till the client closed, and its
+	 *  moment never made), and a moment with nothing in it to build. */
+	@Test
+	public void aMomentsFailureNeverHoldsTheSend() throws Exception
+	{
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		// (packed, but not a recording a summary can be read from)
+		Files.write(enc.resolve("20261126-041049-Nex.jsonl.gz"), new byte[]{1, 2, 3, 4});
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		shelf.expect("20261126-041049-Nex.jsonl.gz");
+		await(shelf, done -> shelf.packed("20261126-041049-Nex.jsonl.gz", 200L << 20, Collections.emptySet(), done));
+		// (a Taken with nothing in it: its build fails on the moments thread, and says so)
+		EncounterScene.Taken empty = new EncounterScene.Taken();
+		empty.frames = new ArrayList<>();
+		await(shelf, done -> shelf.moment("20261126-041049-Nex.jsonl.gz", empty, done));
+		JsonObject e = await(c -> shelf.entryOf("20261126-041049-Nex.jsonl.gz", c));
+		assertTrue(e.toString(), e.get("momentWhy").getAsString().startsWith("it couldn't be made"));
+		assertFalse(e.has("momentDue"));
+		shelf.shutDown();
+	}
+
+	@Test
+	public void aPageFightNoEntryNamesIsFoundByItsStartAndLength() throws Exception
+	{
+		// (11/30/2026, Jace's featured raid of 11/21: on the page, its file here, but its entry never named it)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261121-154900-Fractured_Archive.jsonl.gz", "sburb", 1763740140000L);
+		recording(enc, "20261121-170000-Giant_Mole.jsonl.gz", "sburb", 1763744400000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("UV0R_qgP1joM_F9P72cpAw", new boolean[]{true, true, true});
+		fights.put("someOtherFightIdXXXXXX", new boolean[]{true, false, false});
+		Map<String, double[]> times = new HashMap<>();
+		times.put("UV0R_qgP1joM_F9P72cpAw", new double[]{1763740140000.0, 40});
+		times.put("someOtherFightIdXXXXXX", new double[]{1763740140000.0, 41});
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, new HashMap<>(), done));
+		JsonObject raid = await(c -> shelf.entryOf("20261121-154900-Fractured_Archive.jsonl.gz", c));
+		assertEquals("UV0R_qgP1joM_F9P72cpAw", raid.get("fight").getAsString());
+		assertTrue(raid.get("kept").getAsBoolean());
+		assertTrue(raid.get("featured").getAsBoolean());
+		JsonObject mole = await(c -> shelf.entryOf("20261121-170000-Giant_Mole.jsonl.gz", c));
+		assertFalse(mole.has("fight"));
+	}
+
+	@Test
+	public void aKeptFightWithNoRecordingHereIsARowOfItsOwn() throws Exception
+	{
+		// (11/30/2026: Jace's kept raid, its file taken by the folder's size cap: Kept for good shows it from the page)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261130-001500-Mad_Angel.jsonl.gz", "sburb", 1764460500000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("UV0R_qgP1joM_F9P72cpAw", new boolean[]{true, true, true});
+		fights.put("notKeptFightIdXXXXXXXX", new boolean[]{true, false, false});
+		Map<String, double[]> times = new HashMap<>();
+		times.put("UV0R_qgP1joM_F9P72cpAw", new double[]{1763740140000.0, 7882});
+		Map<String, String> foes = new HashMap<>();
+		foes.put("UV0R_qgP1joM_F9P72cpAw", "Archive Guardian, Ezekiel and 5 more");
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, foes, done));
+		List<EncounterShelf.Row> rows = await(c -> shelf.list(Collections.emptySet(), (r, more) -> c.accept(r), p -> c.accept(null)));
+		EncounterShelf.Row raid = rows.stream().filter(r -> r.pageOnly).findFirst().orElse(null);
+		assertEquals(EncounterShelf.PAGE + "UV0R_qgP1joM_F9P72cpAw", raid.file);
+		assertEquals("Archive Guardian, Ezekiel and 5 more", raid.who);
+		assertEquals(7882, raid.ticks);
+		assertTrue(raid.kept);
+		assertTrue(raid.featured);
+		assertEquals(1, rows.stream().filter(r -> r.pageOnly).count());
+		// (its id found by the hooks as a recording's is)
+		JsonObject e = await(c -> shelf.entryOf(raid.file, c));
+		assertEquals("UV0R_qgP1joM_F9P72cpAw", e.get("fight").getAsString());
+		// (taken down there: gone)
+		await(shelf, done -> shelf.onPage(raid.file, null, null, null, done));
+		JsonObject after = await(c -> shelf.entryOf(raid.file, c));
+		assertNull(after);
+	}
+
+	@Test
+	public void theFoldersCapSparesWhatsKeptOnThePage() throws Exception
+	{
+		// (11/30/2026: the cap had taken Jace's kept raid; the oldest go, never one kept for good or featured)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261121-154900-Fractured_Archive.jsonl.gz", "sburb", 1763740140000L);
+		recording(enc, "20261122-100000-Giant_Mole.jsonl.gz", "sburb", 1763805600000L);
+		recording(enc, "20261130-001500-Mad_Angel.jsonl.gz", "sburb", 1764460500000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		await(shelf, done -> shelf.onPage("20261121-154900-Fractured_Archive.jsonl.gz", "sburb", "UV0R_qgP1joM_F9P72cpAw", true, done));
+		await(shelf, done -> shelf.marks("20261121-154900-Fractured_Archive.jsonl.gz", true, true, done));
+		// (room for two: the oldest not kept goes, the mole; the kept raid, older still, stays)
+		await(shelf, done -> shelf.packed("20261130-001500-Mad_Angel.jsonl.gz", 4, Collections.emptySet(), done));
+		assertTrue(Files.exists(enc.resolve("20261121-154900-Fractured_Archive.jsonl.gz")));
+		assertFalse(Files.exists(enc.resolve("20261122-100000-Giant_Mole.jsonl.gz")));
+		assertTrue(Files.exists(enc.resolve("20261130-001500-Mad_Angel.jsonl.gz")));
+	}
 }

@@ -55,6 +55,12 @@ final class EncounterShelf
 		 *  (EncounterQueue: due, sending, sent, refused, held; null: never queued) and why; whether it has a moment */
 		boolean kept, featured, moment;
 		String send, why;
+		/** (update 8, 11/28/2026: the side tab's trips) its trip's id (null: none), its number in it, how the trip ended
+		 *  with it (null: it didn't) */
+		String trip, tripEnd;
+		int tripNo;
+		/** (11/30/2026) on the page only, its recording no longer on this computer (file: PAGE + its id) */
+		boolean pageOnly;
 
 		Row(String file, String who, LocalDateTime when, int ticks, boolean died, boolean killed, String player, String fight,
 			String channel, Boolean shown)
@@ -212,8 +218,39 @@ final class EncounterShelf
 
 	private JsonObject entry(String file) throws IOException
 	{
+		if (file != null && file.startsWith(PAGE))
+		{
+			return pageOnly.get(file);
+		}
 		JsonElement e = index().get(file);
 		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
+	}
+
+	/** (11/30/2026, Jace's Fractured Archive raid, kept for good on his page but gone from this computer: the folder's
+	 *  size cap had taken it) A fight kept for good or featured on the page with no recording here: a row of its own,
+	 *  named PAGE + its id, from the page's list (the side tab's Kept for good shows it, Open and its marks work by its
+	 *  id); never in the index, never a file. */
+	static final String PAGE = "page:";
+	private final Map<String, JsonObject> pageOnly = new java.util.LinkedHashMap<>();
+
+	/** What the size cap leaves: those being written or packed, and what's kept for good or featured on the page (the
+	 *  page has them anyway, but the files of a player's best fights are worth keeping here; 11/30/2026). */
+	private Collection<String> spared(Collection<String> busy) throws IOException
+	{
+		Set<String> keep = new HashSet<>(busy);
+		for (Map.Entry<String, JsonElement> en : index().entrySet())
+		{
+			if (en.getValue().isJsonObject() && (bool(en.getValue().getAsJsonObject(), "kept") || bool(en.getValue().getAsJsonObject(), "featured")))
+			{
+				keep.add(en.getKey());
+				// (a kept recording's earlier parts with it)
+				for (Filepath part : EncounterFiles.chain(dir(), en.getKey()))
+				{
+					keep.add(part.getFileName());
+				}
+			}
+		}
+		return keep;
 	}
 
 	/** A recording's summary in the index (made now if it's missing or the file's changed since). */
@@ -221,12 +258,26 @@ final class EncounterShelf
 	{
 		JsonObject e = entry(f.getFileName());
 		long size = f.size();
-		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who"))
+		// (an entry summarized before update 8 read no trips: "tripRead" says it has; 11/28/2026)
+		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who") && e.has("tripRead"))
 		{
 			return e;
 		}
 		EncounterStrip.Summarizer z = new EncounterStrip.Summarizer();
-		EncounterFiles.eachLine(f, z::line);
+		boolean old = e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who");
+		try
+		{
+			EncounterFiles.eachLine(f, z::line);
+		}
+		catch (IOException | RuntimeException ex)
+		{
+			// (an entry from before update 8, read again only for its trip: kept as it was when its file won't read)
+			if (old)
+			{
+				return e;
+			}
+			throw ex;
+		}
 		EncounterStrip.Summary s = z.finish();
 		JsonObject n = e != null ? e : new JsonObject();
 		n.addProperty("size", size);
@@ -234,6 +285,19 @@ final class EncounterShelf
 		n.addProperty("ticks", (int) s.ticks);
 		n.addProperty("died", s.diedIn());
 		n.addProperty("killed", s.killed);
+		n.addProperty("tripRead", true);
+		n.remove("trip");
+		n.remove("tripNo");
+		n.remove("tripEnd");
+		if (s.trip != null)
+		{
+			n.addProperty("trip", s.trip);
+			n.addProperty("tripNo", s.tripNo);
+		}
+		if (s.tripEnd != null)
+		{
+			n.addProperty("tripEnd", s.tripEnd);
+		}
 		if (s.label instanceof String)
 		{
 			n.addProperty("label", (String) s.label);
@@ -271,7 +335,7 @@ final class EncounterShelf
 					queueNow(left);
 				}
 			}
-			EncounterFiles.cap(d, most, busy);
+			EncounterFiles.cap(d, most, spared(busy));
 			Set<String> there = new HashSet<>(EncounterFiles.names(d));
 			boolean changed = index().entrySet().removeIf(en -> !there.contains(en.getKey()));
 			// (a scene moment whose recording's gone goes too: 11/21/2026)
@@ -299,18 +363,26 @@ final class EncounterShelf
 	{
 		run("summarizing " + file, () ->
 		{
-			Filepath d = dir();
-			Filepath f = d.joinSegment(file);
-			if (f.isFile())
+			// (then runs however this goes, 11/26/2026: it's what builds the moment and lets the send go; a summary that
+			// failed here left the recording marked as building till the client closed, and no moment)
+			try
 			{
-				summarized(f);
+				Filepath d = dir();
+				Filepath f = d.joinSegment(file);
+				if (f.isFile())
+				{
+					summarized(f);
+				}
+				for (String gone : EncounterFiles.cap(d, most, spared(busy)))
+				{
+					index().remove(gone);
+				}
+				saveIndex();
 			}
-			for (String gone : EncounterFiles.cap(d, most, busy))
+			finally
 			{
-				index().remove(gone);
+				then.run();
 			}
-			saveIndex();
-			then.run();
 		}, null);
 	}
 
@@ -330,11 +402,19 @@ final class EncounterShelf
 					followed.add(str(en.getValue().getAsJsonObject(), "follows"));
 				}
 			}
+			int recent = 0;
 			for (Filepath f : all)
 			{
-				if (out.size() >= LISTED)
+				if (recent >= LISTED)
 				{
-					break;
+					// (past the newest, only what's kept for good or featured on the page: the side tab's Kept for good
+					// shows them however old; 11/30/2026, Jace: "my 'the fractured archive' encounter that i kept ... does
+					// not appear at the top")
+					JsonObject old = entry(f.getFileName());
+					if (old == null || !(bool(old, "kept") || bool(old, "featured")))
+					{
+						continue;
+					}
 				}
 				if (busy.contains(f.getFileName()) || !EncounterFiles.isPacked(f.getFileName()) || followed.contains(f.getFileName()))
 				{
@@ -362,12 +442,26 @@ final class EncounterShelf
 					r = withTicks(r, (int) chainSummary(dir(), f.getFileName())[1]);
 				}
 				out.add(r);
+				recent += r.kept || r.featured ? 0 : 1;
+			}
+			int files = out.size();
+			for (Map.Entry<String, JsonObject> en : pageOnly.entrySet())
+			{
+				JsonObject e = en.getValue();
+				double at = e.has("at") ? e.get("at").getAsDouble() : 0;
+				Row r = new Row(en.getKey(), str(e, "who"), LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli((long) at),
+					java.time.ZoneId.systemDefault()), e.has("ticks") ? e.get("ticks").getAsInt() : 0, false, false, null,
+					str(e, "fight"), str(e, "channel"), e.has("shown") ? e.get("shown").getAsBoolean() : null);
+				r.kept = bool(e, "kept");
+				r.featured = bool(e, "featured");
+				r.pageOnly = true;
+				out.add(r);
 			}
 			if (dirty)
 			{
 				saveIndex();
 			}
-			rows.accept(out, Math.max(0, all.size() - out.size()));
+			rows.accept(out, Math.max(0, all.size() - files));
 		}, problem);
 	}
 
@@ -386,6 +480,9 @@ final class EncounterShelf
 		r.send = str(e, "send");
 		r.why = str(e, "why");
 		r.moment = f.getParent().joinSegment(momentName(f.getFileName())).isFile();
+		r.trip = str(e, "trip");
+		r.tripNo = e.has("tripNo") ? e.get("tripNo").getAsInt() : 0;
+		r.tripEnd = str(e, "tripEnd");
 		return r;
 	}
 
@@ -398,6 +495,9 @@ final class EncounterShelf
 		n.send = r.send;
 		n.why = r.why;
 		n.moment = r.moment;
+		n.trip = r.trip;
+		n.tripNo = r.tripNo;
+		n.tripEnd = r.tripEnd;
 		return n;
 	}
 
@@ -515,9 +615,7 @@ final class EncounterShelf
 			if (p.moment == null)
 			{
 				// (round eight: why it goes without, said in the upload's meta)
-				JsonObject e = entry(file);
-				p.momentWhy = e != null && e.has("momentWhy") ? e.get("momentWhy").getAsString()
-					: mf.isFile() ? "its moment was too big or couldn't be read" : "no moment was made";
+				p.momentWhy = noMomentWhy(entry(file), mf.isFile(), building.contains(file));
 			}
 			ready.accept(p);
 		}, problem);
@@ -528,6 +626,21 @@ final class EncounterShelf
 	{
 		run("noting " + file, () ->
 		{
+			if (file.startsWith(PAGE))
+			{
+				// (a fight on the page only: taken down, it goes; else its shown follows)
+				JsonObject p = pageOnly.get(file);
+				if (fight == null && shown == null)
+				{
+					pageOnly.remove(file);
+				}
+				else if (p != null && shown != null)
+				{
+					p.addProperty("shown", shown);
+				}
+				then.run();
+				return;
+			}
 			JsonObject e = entry(file);
 			if (e == null)
 			{
@@ -562,9 +675,91 @@ final class EncounterShelf
 	 */
 	void reconcile(String channel, Map<String, boolean[]> fights, Runnable then)
 	{
+		reconcile(channel, fights, new java.util.HashMap<>(), new java.util.HashMap<>(), then);
+	}
+
+	/** As above, and a page fight no entry names found by its start and length ({@code times}: id to {at, ticks}, as the
+	 *  page's list has them): a recording that went up before the index kept its id, or whose answer never came, is that
+	 *  fight's (11/30/2026, Jace's featured Fractured Archive raid of 11/21, not in Kept for good). */
+	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Map<String, String> foes, Runnable then)
+	{
 		run("reading what's on the page", () ->
 		{
 			boolean changed = false;
+			Set<String> claimed = new HashSet<>();
+			for (Map.Entry<String, JsonElement> kv : index().entrySet())
+			{
+				JsonElement v = kv.getValue();
+				if (v.isJsonObject() && channel.equals(str(v.getAsJsonObject(), "channel")) && str(v.getAsJsonObject(), "fight") != null)
+				{
+					claimed.add(str(v.getAsJsonObject(), "fight"));
+				}
+			}
+			Map<String, double[]> open = new java.util.HashMap<>();
+			for (Map.Entry<String, double[]> t : times.entrySet())
+			{
+				if (!claimed.contains(t.getKey()) && t.getValue()[0] > 0)
+				{
+					open.put(t.getKey(), t.getValue());
+				}
+			}
+			if (!open.isEmpty())
+			{
+				Set<String> followed = new HashSet<>();
+				for (Map.Entry<String, JsonElement> kv : index().entrySet())
+				{
+					JsonElement v = kv.getValue();
+					if (v.isJsonObject() && str(v.getAsJsonObject(), "follows") != null)
+					{
+						followed.add(str(v.getAsJsonObject(), "follows"));
+					}
+				}
+				Filepath d = dir();
+				List<String> files = new ArrayList<>();
+				for (Map.Entry<String, JsonElement> kv : index().entrySet())
+				{
+					files.add(kv.getKey());
+				}
+				for (String file : files)
+				{
+					JsonElement v = index().get(file);
+					if (open.isEmpty())
+					{
+						break;
+					}
+					if (!v.isJsonObject() || str(v.getAsJsonObject(), "fight") != null || followed.contains(file)
+						|| !d.joinSegment(file).isFile())
+					{
+						continue;
+					}
+					double[] whole;
+					try
+					{
+						whole = chainSummary(d, file);
+					}
+					catch (IOException | RuntimeException ex)
+					{
+						continue;
+					}
+					String found = null;
+					for (Map.Entry<String, double[]> t : open.entrySet())
+					{
+						if (whole[0] > 0 && t.getValue()[0] == whole[0] && t.getValue()[1] == whole[1])
+						{
+							found = t.getKey();
+							break;
+						}
+					}
+					if (found != null)
+					{
+						JsonObject e = index().get(file).getAsJsonObject();
+						e.addProperty("fight", found);
+						e.addProperty("channel", channel);
+						open.remove(found);
+						changed = true;
+					}
+				}
+			}
 			for (Map.Entry<String, JsonElement> en : index().entrySet())
 			{
 				if (!en.getValue().isJsonObject())
@@ -594,6 +789,42 @@ final class EncounterShelf
 					continue;
 				}
 				changed |= set(e, "shown", on[0]) | set(e, "kept", on[1]) | set(e, "featured", on[2]);
+			}
+			// (what's kept for good or featured there that no recording here is: its own row, from the page's list)
+			Set<String> here = new HashSet<>();
+			for (Map.Entry<String, JsonElement> en : index().entrySet())
+			{
+				if (en.getValue().isJsonObject() && channel.equals(str(en.getValue().getAsJsonObject(), "channel")))
+				{
+					String id = str(en.getValue().getAsJsonObject(), "fight");
+					if (id != null)
+					{
+						here.add(id);
+					}
+				}
+			}
+			pageOnly.clear();
+			for (Map.Entry<String, boolean[]> f : fights.entrySet())
+			{
+				boolean[] on = f.getValue();
+				if (here.contains(f.getKey()) || !(on[1] || on[2]))
+				{
+					continue;
+				}
+				JsonObject e = new JsonObject();
+				e.addProperty("fight", f.getKey());
+				e.addProperty("channel", channel);
+				e.addProperty("shown", on[0]);
+				e.addProperty("kept", on[1] || on[2]);
+				e.addProperty("featured", on[2]);
+				e.addProperty("who", foes.getOrDefault(f.getKey(), "a fight"));
+				double[] t = times.get(f.getKey());
+				if (t != null)
+				{
+					e.addProperty("at", t[0]);
+					e.addProperty("ticks", (int) t[1]);
+				}
+				pageOnly.put(PAGE + f.getKey(), e);
 			}
 			if (changed)
 			{
@@ -684,6 +915,22 @@ final class EncounterShelf
 	void expect(String file)
 	{
 		building.add(file);
+		// (and kept in the index till it's made or said why not, 11/26/2026: a client closed meanwhile sends it next time
+		// saying so, not "no moment was made")
+		run("noting " + file + "'s moment is coming", () ->
+		{
+			JsonObject e = entry(file);
+			if (e == null)
+			{
+				e = new JsonObject();
+				index().add(file, e);
+			}
+			if (!e.has("momentWhy") && !dir().joinSegment(momentName(file)).isFile())
+			{
+				e.addProperty("momentDue", true);
+				saveIndex();
+			}
+		}, null);
 	}
 
 	/** A send to make now: its file, its index entry as it was, and whether its last send went unanswered. */
@@ -846,13 +1093,33 @@ final class EncounterShelf
 		building.add(file);
 		run("reading " + file + "'s summary", () ->
 		{
-			JsonObject e = entry(file);
 			Map<String, Object> base = new java.util.LinkedHashMap<>();
-			base.put("fight", null);
-			base.put("foes", e != null && e.has("who") ? e.get("who").getAsString() : null);
-			base.put("label", e != null && e.has("label") ? e.get("label").getAsString() : null);
-			base.put("at", e != null && e.has("at") ? (Object) e.get("at").getAsDouble() : null);
-			Filepath target = dir().joinSegment(momentName(file));
+			Filepath target;
+			try
+			{
+				JsonObject e = entry(file);
+				base.put("fight", null);
+				base.put("foes", e != null && e.has("who") ? e.get("who").getAsString() : null);
+				base.put("label", e != null && e.has("label") ? e.get("label").getAsString() : null);
+				base.put("at", e != null && e.has("at") ? (Object) e.get("at").getAsDouble() : null);
+				target = dir().joinSegment(momentName(file));
+			}
+			catch (IOException | RuntimeException ex)
+			{
+				// (11/26/2026: this used to end here silently, the recording marked as building till the client closed,
+				// and its send waiting with it; now it says why and goes)
+				log.warn("outside: {}'s moment couldn't be begun; it goes without", file, ex);
+				try
+				{
+					noteNoMoment(file, "its moment couldn't be begun: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
+				}
+				finally
+				{
+					building.remove(file);
+					then.run();
+				}
+				return;
+			}
 			try
 			{
 				moments.execute(() ->
@@ -868,10 +1135,12 @@ final class EncounterShelf
 							{
 								target.write(bytes, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
 									java.nio.file.StandardOpenOption.WRITE);
-								log.info("outside: {}'s moment: {} KB, built in {} ms; the client thread's share {} ms over {} frames taken ({} us a frame), the still scene {} ms, the buffer {} KB, {} frames kept; the tracks about {} KB, built at {} KB (frames {}x apart, {} dots a model at most)",
+								noteMomentMade(file);
+								log.info("outside: {}'s moment: {} KB, built in {} ms; the client thread's share {} ms over {} frames taken ({} us a frame), the still scene {} ms, the buffer {} KB, {} frames kept; the tracks about {} KB, built at {} KB (frames {}x apart, {} dots a model at most; made smaller {} times for memory)",
 									file, bytes.length / 1024, ms, taken.clientNanos / 1_000_000, taken.framesTaken,
 									taken.framesTaken == 0 ? 0 : taken.clientNanos / 1000 / taken.framesTaken, taken.stillNanos / 1_000_000,
-									taken.bufferBytes / 1024, taken.frames.size(), taken.trackBytes / 1024, taken.trackBytesBuilt / 1024, taken.spacing, taken.trackMost);
+									taken.bufferBytes / 1024, taken.frames.size(), taken.trackBytes / 1024, taken.trackBytesBuilt / 1024, taken.spacing, taken.trackMost,
+									taken.smaller);
 							}
 							finally
 							{
@@ -880,8 +1149,10 @@ final class EncounterShelf
 							}
 						}, null);
 					}
-					catch (IOException | RuntimeException | OutOfMemoryError ex)
+					catch (IOException | RuntimeException | Error ex)
 					{
+						// (any Error too, 11/26/2026: one that wasn't OutOfMemoryError ended this thread with nothing said, the
+						// recording marked as building and its send waiting till the client closed)
 						if (ex instanceof EncounterMoment.NoMoment)
 						{
 							log.info("outside: {}'s moment couldn't be made ({}); it goes without", file, ex.getMessage());
@@ -908,6 +1179,7 @@ final class EncounterShelf
 			}
 			catch (java.util.concurrent.RejectedExecutionException ex)
 			{
+				// (the plugin stopping: the index keeps momentDue, so its send says why, next time)
 				building.remove(file);
 			}
 		}, null);
@@ -917,18 +1189,60 @@ final class EncounterShelf
 	 *  known, nothing written. */
 	private void noteNoMoment(String file, String why) throws IOException
 	{
+		JsonObject e = entry(file);
 		if (why == null)
 		{
+			// (none known: no longer due, all the same)
+			if (e != null && e.remove("momentDue") != null)
+			{
+				saveIndex();
+			}
 			return;
 		}
-		JsonObject e = entry(file);
 		if (e == null)
 		{
 			e = new JsonObject();
 			index().add(file, e);
 		}
 		e.addProperty("momentWhy", why);
+		e.remove("momentDue");
 		saveIndex();
+	}
+
+	/** Its moment written: no longer due (11/26/2026), on the files thread. */
+	private void noteMomentMade(String file) throws IOException
+	{
+		JsonObject e = entry(file);
+		if (e != null && (e.remove("momentDue") != null | e.remove("momentWhy") != null))
+		{
+			saveIndex();
+		}
+	}
+
+	/** Why a recording that goes up has no moment, from its index entry ({@code e}, or null) and whether its moment's file
+	 *  is there but unread ({@code unread}) or still being made ({@code making}): the reason noted when it couldn't be
+	 *  made; else, due and never made, RuneLite closed (or the plugin stopped) before it was (11/26/2026, Don Danz's
+	 *  Phosani's Nightmare: "no moment was made", its moment's making never finished before the client closed or never
+	 *  said why); else as before. */
+	static String noMomentWhy(JsonObject e, boolean unread, boolean making)
+	{
+		if (e != null && e.has("momentWhy"))
+		{
+			return e.get("momentWhy").getAsString();
+		}
+		if (unread)
+		{
+			return "its moment was too big or couldn't be read";
+		}
+		if (making)
+		{
+			return "its moment was still being made";
+		}
+		if (e != null && e.has("momentDue"))
+		{
+			return "RuneLite closed or the plugin stopped before its moment was made";
+		}
+		return "no moment was made";
 	}
 
 	/** What the index says of one recording (null: nothing), on the files thread. */

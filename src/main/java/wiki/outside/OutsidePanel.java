@@ -124,6 +124,9 @@ public class OutsidePanel extends PluginPanel
 		/** "Open": its page on Outside.wiki, outside.wiki/<name>/fight/<id>. */
 		void openFight(String file);
 
+		/** A trip's "Open" (update 8): its page with the whole trip, outside.wiki/<name>/fight/<id>?trip=1. */
+		void openTrip(String file);
+
 		/** "Put each encounter on my page" (the setting, 11/21/2026): whether it's on, and switching it. */
 		boolean sendingOn();
 
@@ -221,6 +224,10 @@ public class OutsidePanel extends PluginPanel
 	private List<EncounterShelf.Row> fightRows;
 	private int fightMore;
 	private String fightMe;
+	// (update 8, 11/28/2026, Jace: "would we be able to organize this section of the plugin a bit better? especially now
+	// with kills being grouped together as trips"): which trips are opened to their kills, and whether the kept are shown
+	private final java.util.Set<String> tripsOpen = new java.util.HashSet<>();
+	private boolean keptOpen = true;
 	private final java.util.Set<String> putting = new java.util.HashSet<>();
 
 	public OutsidePanel(Hooks hooks)
@@ -242,8 +249,8 @@ public class OutsidePanel extends PluginPanel
 		// here, under the name they're logged in as; docs/protocol.md "Claiming a name")
 		start.setLayout(new BoxLayout(start, BoxLayout.Y_AXIS));
 		start.add(left(small("<html><div style='width:155px'>No page yet. Log in, then make one: it's named after the character you're logged in as,"
-			+ " and shows what you wear and carry, your stats, quests, diaries and slayer task, updated when you ask and"
-			+ " hourly while you play. Each character has a page and a key of its own.</div></html>")));
+			+ " and shows what you wear and carry, your stats, quests, diaries and slayer task, updated when you ask, a"
+			+ " minute after you log in and hourly while you play. Each character has a page and a key of its own.</div></html>")));
 		otherLine.setVisible(false);
 		start.add(left(otherLine));
 		start.add(Box.createVerticalStrut(4));
@@ -306,7 +313,7 @@ public class OutsidePanel extends PluginPanel
 		// the page: when it goes, and what goes with it
 		JPanel pageTab = tab();
 		pageTab.add(left(small("<html><div style='width:155px'>Your page updates when you press Update my page, and by itself"
-			+ " every hour you're logged in; never from the Wilderness or a PvP world. What goes on it is in the plugin's"
+			+ " a minute after you log in and every hour you're logged in; never from the Wilderness or a PvP world. What goes on it is in the plugin's"
 			+ " settings, each part its own switch.</div></html>")));
 		// (the goal item, 11/17/2026; in the Page tab since 11/18/2026, update 4, Jace: set once and left, not one of
 		// the buttons pressed every session, which stay above. A list since 11/19/2026, Cranky: "maybe the button would
@@ -1109,10 +1116,53 @@ public class OutsidePanel extends PluginPanel
 		else
 		{
 			int year = java.time.LocalDate.now().getYear();
+			// (two parts, 11/28/2026: what's kept for good on the page, then the rest newest first, a trip's recordings one
+			// card, opened to its kills; a kept one that's a trip's is in both, as the page shows it)
+			List<EncounterShelf.Row> kept = new java.util.ArrayList<>();
+			java.util.Map<String, List<EncounterShelf.Row>> trips = new java.util.LinkedHashMap<>();
 			for (EncounterShelf.Row r : fightRows)
 			{
-				fightList.add(fightRow(r, year));
-				fightList.add(Box.createVerticalStrut(4));
+				if (r.kept || r.featured)
+				{
+					kept.add(r);
+				}
+				if (r.trip != null)
+				{
+					trips.computeIfAbsent(r.trip, k -> new java.util.ArrayList<>()).add(r);
+				}
+			}
+			if (!kept.isEmpty())
+			{
+				fightList.add(part((keptOpen ? "\u25be " : "\u25b8 ") + "Kept for good (" + kept.size() + ")",
+					"your page keeps these past their days; the featured one first", () -> keptOpen = !keptOpen));
+				if (keptOpen)
+				{
+					kept.sort((a, b) -> Boolean.compare(b.featured, a.featured));
+					for (EncounterShelf.Row r : kept)
+					{
+						fightList.add(fightRow(r, year));
+						fightList.add(Box.createVerticalStrut(4));
+					}
+				}
+				fightList.add(part("Recent", null, null));
+			}
+			java.util.Set<String> drawn = new java.util.HashSet<>();
+			for (EncounterShelf.Row r : fightRows)
+			{
+				List<EncounterShelf.Row> trip = r.trip == null ? null : trips.get(r.trip);
+				if (trip != null && trip.size() > 1)
+				{
+					if (drawn.add(r.trip))
+					{
+						fightList.add(tripCard(r.trip, trip, year));
+						fightList.add(Box.createVerticalStrut(4));
+					}
+				}
+				else if (!r.kept && !r.featured)
+				{
+					fightList.add(fightRow(r, year));
+					fightList.add(Box.createVerticalStrut(4));
+				}
 			}
 			if (fightMore > 0)
 			{
@@ -1121,6 +1171,172 @@ public class OutsidePanel extends PluginPanel
 		}
 		fightList.revalidate();
 		fightList.repaint();
+	}
+
+	/** A part's heading in the list: its words (pressed, {@code toggle} runs and the list's drawn again; null: none). */
+	private JPanel part(String words, String tip, Runnable toggle)
+	{
+		JLabel l = new JLabel(words);
+		l.setFont(FontManager.getRunescapeSmallFont());
+		l.setForeground(toggle != null ? LIME : ColorScheme.LIGHT_GRAY_COLOR);
+		if (tip != null)
+		{
+			l.setToolTipText(tip);
+		}
+		if (toggle != null)
+		{
+			l.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+			l.addMouseListener(new java.awt.event.MouseAdapter()
+			{
+				@Override
+				public void mousePressed(java.awt.event.MouseEvent e)
+				{
+					toggle.run();
+					showFights();
+				}
+			});
+		}
+		JPanel p = left(l);
+		p.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
+		return p;
+	}
+
+	/**
+	 * A trip's card (update 8, 11/28/2026): the boss, its kills (or a run's visits: the Corporeal Beast's teleport in and
+	 * out), the whole time and how it ended; the trip's page on Outside.wiki (its kills played end to end), shown to
+	 * anyone and taken down all at once; opened, each recording's own card under it. {@code rows} newest first, as
+	 * listed.
+	 */
+	private JPanel tripCard(String trip, List<EncounterShelf.Row> rows, int year)
+	{
+		List<EncounterShelf.Row> all = new java.util.ArrayList<>(rows);
+		all.sort(java.util.Comparator.comparingInt(r -> r.tripNo));
+		EncounterShelf.Row first = all.get(0), last = all.get(all.size() - 1);
+		boolean visits = trip.startsWith("visit");
+		int kills = 0, ticks = 0, up = 0;
+		boolean allShown = true, theirs = true;
+		EncounterShelf.Row onPage = null;
+		for (EncounterShelf.Row r : all)
+		{
+			kills += r.killed ? 1 : 0;
+			ticks += r.ticks;
+			if (r.fight != null)
+			{
+				up++;
+				onPage = onPage == null ? r : onPage;
+			}
+			allShown &= r.shown != null ? r.shown : fightsShownFirst;
+			theirs &= r.player == null || fightMe == null || OutsidePanel.sameName(r.player, fightMe);
+		}
+		JPanel box = new JPanel();
+		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+		box.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, LIME),
+			BorderFactory.createEmptyBorder(4, 6, 6, 6)));
+		JLabel who = new JLabel("<html><div style='width:150px'>" + esc(first.who == null ? "a trip" : first.who) + "</div></html>");
+		who.setFont(FontManager.getRunescapeBoldFont());
+		who.setForeground(Color.WHITE);
+		box.add(clear(left(who)));
+		// (when it began, its kills or visits, the whole time, how it ended: as the page's tile says it)
+		int s = ticks * 6 / 10;
+		String time = s >= 3600 ? s / 3600 + ":" + String.format("%02d:%02d", s / 60 % 60, s % 60) : s / 60 + ":" + String.format("%02d", s % 60);
+		String how = last.died || "died".equals(last.tripEnd) ? "fell" : last.tripEnd == null ? "going on"
+			: "killed".equals(last.tripEnd) || "looted".equals(last.tripEnd) ? null : last.tripEnd;
+		int visitCount = 0;
+		for (EncounterShelf.Row r : all)
+		{
+			visitCount += r.killed ? 0 : 1;
+		}
+		String count = visits ? visitCount + (visitCount == 1 ? " visit" : " visits") + (kills > 0 ? ", the kill" : "")
+			: kills + (kills == 1 ? " kill" : " kills");
+		JLabel facts = small("<html><div style='width:150px'>a trip · " + esc((first.when.getYear() == year ? FIGHT_DAY : FIGHT_YEAR).format(first.when))
+			+ "<br>" + esc(count) + " · " + time + (how == null ? "" : " · <font color='" + ("fell".equals(how) ? "#ff69b4" : "#b9ff00") + "'>"
+			+ esc(how) + "</font>") + "</div></html>");
+		box.add(clear(left(facts)));
+		box.add(Box.createVerticalStrut(4));
+		if (onPage != null)
+		{
+			JPanel on = new JPanel(new BorderLayout(4, 0));
+			on.setOpaque(false);
+			JLabel there = small(up == all.size() ? "on your page \u2713" : up + " of " + all.size() + " on your page");
+			there.setForeground(up == all.size() ? LIME : ColorScheme.LIGHT_GRAY_COLOR);
+			on.add(there, BorderLayout.CENTER);
+			JButton open = new JButton("Open");
+			String openFile = onPage.file;
+			open.setToolTipText("The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end");
+			open.addActionListener(e -> hooks.openTrip(openFile));
+			on.add(open, BorderLayout.EAST);
+			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
+			box.add(on);
+		}
+		else
+		{
+			box.add(clear(left(small("<html><div style='width:150px'>not on your page yet: open each one to put it up</div></html>"))));
+		}
+		javax.swing.JCheckBox show = new javax.swing.JCheckBox("shown to anyone", allShown);
+		show.setOpaque(false);
+		show.setFont(FontManager.getRunescapeSmallFont());
+		show.setEnabled(theirs);
+		show.setToolTipText("Ticked, anyone who opens your page sees the whole trip; not, only you do");
+		show.addActionListener(e ->
+		{
+			for (EncounterShelf.Row r : all)
+			{
+				hooks.fightShown(r.file, show.isSelected());
+			}
+		});
+		JPanel showRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+		showRow.setOpaque(false);
+		showRow.add(show);
+		showRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, showRow.getPreferredSize().height));
+		box.add(showRow);
+		JPanel acts = new JPanel(new GridLayout(1, 2, 4, 0));
+		acts.setOpaque(false);
+		boolean open = tripsOpen.contains(trip);
+		JButton each = new JButton((open ? "\u25be " : "\u25b8 ") + (visits ? "each visit" : "each kill"));
+		each.setToolTipText(open ? "Fold its recordings away" : "Each of its " + all.size() + " recordings, to keep, feature or take down alone");
+		each.addActionListener(e ->
+		{
+			if (!tripsOpen.remove(trip))
+			{
+				tripsOpen.add(trip);
+			}
+			showFights();
+		});
+		acts.add(each);
+		JButton down = new JButton("take down");
+		down.setEnabled(up > 0 && theirs);
+		down.setToolTipText("The whole trip off your page; its recordings stay on this computer");
+		down.addActionListener(e ->
+		{
+			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Take this trip's " + all.size()
+				+ " recordings down from your page? They stay on this computer.</div></html>", "Take down a trip",
+				javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
+			{
+				for (EncounterShelf.Row r : all)
+				{
+					if (r.fight != null)
+					{
+						hooks.takeDownFight(r.file);
+					}
+				}
+			}
+		});
+		acts.add(down);
+		acts.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		box.add(acts);
+		if (open)
+		{
+			for (EncounterShelf.Row r : all)
+			{
+				box.add(Box.createVerticalStrut(4));
+				JPanel one = fightRow(r, year);
+				one.setBackground(ColorScheme.DARK_GRAY_COLOR);
+				box.add(one);
+			}
+		}
+		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
+		return box;
 	}
 
 	private static final java.time.format.DateTimeFormatter FIGHT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm");
@@ -1154,7 +1370,10 @@ public class OutsidePanel extends PluginPanel
 				hooks.deleteEncounter(r.file);
 			}
 		});
-		top.add(x, BorderLayout.EAST);
+		if (!r.pageOnly)
+		{
+			top.add(x, BorderLayout.EAST);
+		}
 		top.setMaximumSize(new Dimension(Integer.MAX_VALUE, top.getPreferredSize().height));
 		box.add(top);
 		// when, how long, and how it went
@@ -1172,6 +1391,17 @@ public class OutsidePanel extends PluginPanel
 		}
 		factRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, factRow.getPreferredSize().height));
 		box.add(factRow);
+		if (r.pageOnly)
+		{
+			// (11/30/2026: kept on the page, its recording gone from this computer, as the folder's size cap took the oldest)
+			JLabel gone = small("<html><div style='width:150px'>on your page only: its recording's no longer on this computer</div></html>");
+			gone.setToolTipText("Kept for good recordings stay in the folder from now on; this one went before that");
+			JPanel goneRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+			goneRow.setOpaque(false);
+			goneRow.add(gone);
+			goneRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, goneRow.getPreferredSize().height));
+			box.add(goneRow);
+		}
 		box.add(Box.createVerticalStrut(4));
 		boolean theirs = r.player == null || fightMe == null || OutsidePanel.sameName(r.player, fightMe);
 		boolean shown = r.shown != null ? r.shown : fightsShownFirst;
@@ -1434,6 +1664,13 @@ public class OutsidePanel extends PluginPanel
 		JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		p.add(c);
 		p.setMaximumSize(new Dimension(Integer.MAX_VALUE, p.getPreferredSize().height + 40));
+		return p;
+	}
+
+	/** A row that shows the card's own background through it. */
+	private static JPanel clear(JPanel p)
+	{
+		p.setOpaque(false);
 		return p;
 	}
 
