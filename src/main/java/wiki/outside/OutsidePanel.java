@@ -146,6 +146,17 @@ public class OutsidePanel extends PluginPanel
 
 		/** "Copy the folder's place": where the recordings are, for a file manager. */
 		void copyEncountersFolder();
+
+		/** "Post my fights to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
+		 *  /fights/<channel>?discord=1), the same one Edit my page shows. Only on that press. */
+		void discordOpened();
+
+		/** "Save": the webhook pasted (null: left as it is; "": taken away) and the four ticks, to the relay (POST
+		 *  ?discord=1). The webhook goes to the relay only, never into RuneLite's settings. */
+		void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses);
+
+		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
+		void discordTest();
 	}
 
 	/** a motion on their page, as the relay lists it */
@@ -162,6 +173,8 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	private static final Color LIME = new Color(0xb9, 0xff, 0x00);
+	/** (12/03/2026) a best time's mark, and a collection log slot's (the game's own log's orange) */
+	private static final Color GOLD = new Color(0xff, 0xd7, 0x00), LOG_ORANGE = new Color(0xff, 0x98, 0x1f);
 	private final Hooks hooks;
 	private final JLabel who = new JLabel(" ");
 	private final JLabel status = new JLabel(" ");
@@ -225,10 +238,33 @@ public class OutsidePanel extends PluginPanel
 	private int fightMore;
 	private String fightMe;
 	// (update 8, 11/28/2026, Jace: "would we be able to organize this section of the plugin a bit better? especially now
-	// with kills being grouped together as trips"): which trips are opened to their kills, and whether the kept are shown
+	// with kills being grouped together as trips"): which trips are opened to their kills
 	private final java.util.Set<String> tripsOpen = new java.util.HashSet<>();
-	private boolean keptOpen = true;
+	// (12/03/2026, Jace: "do you think we should organize a player's recorded encounters ... ?", then "yes, please
+	// proceed"): the list's views, one at a time, each with how many it holds: the newest, what's kept for good, each
+	// boss's best and the fights that filled a collection log slot (the last two kept by the page by itself)
+	static final String VIEW_RECENT = "Recent", VIEW_KEPT = "Kept for good", VIEW_BEST = "Best times", VIEW_LOG = "Collection log";
+	/** (update 10, 12/04/2026) the glimpses alone: a pet, a level, a log slot, a combat task outside a fight */
+	static final String VIEW_GLIMPSES = "Glimpses";
+	/** a glimpse's mark in a list (its card's colour beside an encounter's) */
+	private static final Color GLIMPSE = new Color(0x9a, 0xd0, 0xff);
+	private final javax.swing.JComboBox<String> fightView = new javax.swing.JComboBox<>();
+	private String fightViewOn = VIEW_RECENT;
+	private boolean fightViewQuiet;
 	private final java.util.Set<String> putting = new java.util.HashSet<>();
+	// (update 10, 12/04/2026: the page's Discord posts, set here as on Edit my page, one setting on the relay)
+	private final JButton discordOpen = new JButton("Post my fights to Discord");
+	private final JPanel discordBox = new JPanel();
+	private final javax.swing.JPasswordField discordHook = new javax.swing.JPasswordField();
+	private final javax.swing.JCheckBox discordBest = new javax.swing.JCheckBox("Personal bests");
+	private final javax.swing.JCheckBox discordSlots = new javax.swing.JCheckBox("Collection log slots");
+	private final javax.swing.JCheckBox discordKept = new javax.swing.JCheckBox("Kept for good");
+	private final javax.swing.JCheckBox discordAll = new javax.swing.JCheckBox("Every fight");
+	private final javax.swing.JCheckBox discordGlimpses = new javax.swing.JCheckBox("Glimpses");
+	private final JButton discordTest = new JButton("Send a test");
+	private final JButton discordForget = new JButton("Remove");
+	private final JLabel discordLine = small(" ");
+	private boolean discordSet;
 
 	public OutsidePanel(Hooks hooks)
 	{
@@ -505,13 +541,30 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(left(recordLine));
 		fightTab.add(Box.createVerticalStrut(12));
 		JPanel fightHead = new JPanel(new BorderLayout());
-		fightHead.add(heading("Recent encounters"), BorderLayout.WEST);
+		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
 		JButton fightAgain = new JButton("Refresh");
 		fightAgain.setToolTipText("read the list again, and what's on your page");
 		fightAgain.addActionListener(e -> hooks.encountersShown());
 		fightHead.add(fightAgain, BorderLayout.EAST);
 		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
 		fightTab.add(fightHead);
+		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
+			+ " Best times: each boss's quickest on your page, which it keeps by itself."
+			+ " Collection log: the fights that added to your collection log, which your page keeps by itself too."
+			+ "</div></html>");
+		fightView.addActionListener(e ->
+		{
+			if (!fightViewQuiet && fightView.getSelectedIndex() >= 0)
+			{
+				fightViewOn = fightViews().get(fightView.getSelectedIndex());
+				showFights();
+			}
+		});
+		JPanel viewRow = new JPanel(new GridLayout(1, 1));
+		viewRow.add(fightView);
+		viewRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		viewRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
+		fightTab.add(viewRow);
 		fightsOff.setForeground(new Color(0xff, 0x69, 0xb4));
 		fightsOff.setVisible(false);
 		fightTab.add(left(fightsOff));
@@ -525,6 +578,65 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(fightList);
 		fightTab.add(Box.createVerticalStrut(8));
 		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
+		fightTab.add(Box.createVerticalStrut(12));
+		discordOpen.setToolTipText("<html><div style='width:220px'>Your page's fights posted to your own Discord channel"
+			+ " by the Outside relay, through a webhook you make in Discord. The same setting as Edit my page on your"
+			+ " Outside page.</div></html>");
+		discordOpen.addActionListener(e ->
+		{
+			boolean open = !discordBox.isVisible();
+			discordBox.setVisible(open);
+			if (open)
+			{
+				discordLine.setText("reading your page's setting…");
+				hooks.discordOpened();
+			}
+			revalidate();
+		});
+		fightTab.add(wide(discordOpen));
+		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
+		discordBox.setVisible(false);
+		discordBox.add(left(small("<html><div style='width:155px'>The relay posts each fight's Outside link to your"
+			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
+			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
+			+ " never in RuneLite's settings, and never shown again.</div></html>")));
+		discordHook.setToolTipText("a Discord webhook: https://discord.com/api/webhooks/…");
+		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		discordBox.add(discordHook);
+		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+		{
+			c.setEnabled(false);
+			// (a tick saves at once, the webhook left as it is)
+			c.addActionListener(e -> saveDiscord(false));
+			discordBox.add(left(c));
+		}
+		discordBest.setToolTipText("a fight with a new personal best, as the game said it");
+		discordSlots.setToolTipText("a fight that added to your collection log");
+		discordKept.setToolTipText("a fight you keep for good on your page");
+		discordAll.setToolTipText("every fight that goes up, shown to anyone");
+		discordGlimpses.setToolTipText("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone");
+		JPanel discordRow = new JPanel(new GridLayout(1, 3, 4, 0));
+		discordRow.add(button("Save", () -> saveDiscord(true)));
+		discordTest.setEnabled(false);
+		discordTest.addActionListener(e ->
+		{
+			discordLine.setText("sending a test…");
+			hooks.discordTest();
+		});
+		discordRow.add(discordTest);
+		discordForget.setEnabled(false);
+		discordForget.setToolTipText("stop posting: the webhook taken off your page");
+		discordForget.addActionListener(e ->
+		{
+			discordLine.setText("taking it off…");
+			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
+		});
+		discordRow.add(discordForget);
+		discordRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		discordBox.add(discordRow);
+		discordLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		discordBox.add(left(discordLine));
+		fightTab.add(discordBox);
 		MaterialTab fightsTab = new MaterialTab("Encounters", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
 		{
@@ -1071,6 +1183,54 @@ public class OutsidePanel extends PluginPanel
 		});
 	}
 
+	/** "Save", or a tick: the webhook only when one's pasted and Save pressed, cleared from the box at once. */
+	private void saveDiscord(boolean withHook)
+	{
+		String hook = withHook ? new String(discordHook.getPassword()).trim() : null;
+		discordHook.setText("");
+		if (withHook && hook.isEmpty())
+		{
+			hook = null;
+			if (!discordSet)
+			{
+				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
+				return;
+			}
+		}
+		discordLine.setText("saving…");
+		hooks.discordSave(hook, discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
+	}
+
+	/** The page's Discord setting as the relay has it: whether a webhook's set, the four ticks, why it stopped (Discord
+	 *  deleted the webhook) and how many fights went; or, with {@code set} null, only {@code words} (it couldn't be read). */
+	public void discordState(Boolean set, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses, String broken, int posted, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (set != null)
+			{
+				discordSet = set;
+				discordAll.setSelected(all);
+				discordBest.setSelected(best);
+				discordSlots.setSelected(slots);
+				discordKept.setSelected(kept);
+				discordGlimpses.setSelected(glimpses);
+				for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+				{
+					c.setEnabled(true);
+				}
+				discordTest.setEnabled(set);
+				discordForget.setEnabled(set);
+			}
+			String line = words != null ? words
+				: broken != null ? "stopped: " + broken + ". Paste a new webhook to start again."
+				: Boolean.TRUE.equals(set) ? "posting to your webhook" + (posted > 0 ? ", " + posted + " fight" + (posted == 1 ? "" : "s") + " so far" : "")
+				: "no webhook set: nothing's posted";
+			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
+			revalidate();
+		});
+	}
+
 	/** A put under way (its button waits), or done. */
 	public void putting(String file, boolean on)
 	{
@@ -1116,89 +1276,180 @@ public class OutsidePanel extends PluginPanel
 		else
 		{
 			int year = java.time.LocalDate.now().getYear();
-			// (two parts, 11/28/2026: what's kept for good on the page, then the rest newest first, a trip's recordings one
-			// card, opened to its kills; a kept one that's a trip's is in both, as the page shows it)
-			List<EncounterShelf.Row> kept = new java.util.ArrayList<>();
-			java.util.Map<String, List<EncounterShelf.Row>> trips = new java.util.LinkedHashMap<>();
+			// (12/03/2026: one view at a time, chosen above; each says how many it holds)
+			java.util.Map<String, List<EncounterShelf.Row>> views = new java.util.LinkedHashMap<>();
+			for (String v : fightViews())
+			{
+				views.put(v, new java.util.ArrayList<>());
+			}
 			for (EncounterShelf.Row r : fightRows)
 			{
+				if (r.recent)
+				{
+					views.get(VIEW_RECENT).add(r);
+				}
 				if (r.kept || r.featured)
 				{
-					kept.add(r);
+					views.get(VIEW_KEPT).add(r);
 				}
-				if (r.trip != null)
+				if (r.best)
 				{
-					trips.computeIfAbsent(r.trip, k -> new java.util.ArrayList<>()).add(r);
+					views.get(VIEW_BEST).add(r);
+				}
+				if (!r.slots.isEmpty())
+				{
+					views.get(VIEW_LOG).add(r);
+				}
+				if (r.glimpse != null)
+				{
+					views.get(VIEW_GLIMPSES).add(r);
 				}
 			}
-			if (!kept.isEmpty())
+			if (!views.containsKey(fightViewOn))
 			{
-				fightList.add(part((keptOpen ? "\u25be " : "\u25b8 ") + "Kept for good (" + kept.size() + ")",
-					"your page keeps these past their days; the featured one first", () -> keptOpen = !keptOpen));
-				if (keptOpen)
+				fightViewOn = VIEW_RECENT;
+			}
+			fightViewQuiet = true;
+			fightView.removeAllItems();
+			for (java.util.Map.Entry<String, List<EncounterShelf.Row>> v : views.entrySet())
+			{
+				fightView.addItem(v.getKey() + " (" + viewCount(v.getKey(), v.getValue()) + ")");
+			}
+			fightView.setSelectedIndex(fightViews().indexOf(fightViewOn));
+			fightViewQuiet = false;
+			List<EncounterShelf.Row> shown = views.get(fightViewOn);
+			if (fightViewOn.equals(VIEW_RECENT))
+			{
+				// (newest first, a trip's recordings one card, opened to its kills)
+				java.util.Map<String, List<EncounterShelf.Row>> trips = new java.util.LinkedHashMap<>();
+				for (EncounterShelf.Row r : shown)
 				{
-					kept.sort((a, b) -> Boolean.compare(b.featured, a.featured));
-					for (EncounterShelf.Row r : kept)
+					if (r.trip != null)
+					{
+						trips.computeIfAbsent(r.trip, k -> new java.util.ArrayList<>()).add(r);
+					}
+				}
+				java.util.Set<String> drawn = new java.util.HashSet<>();
+				for (EncounterShelf.Row r : shown)
+				{
+					List<EncounterShelf.Row> trip = r.trip == null ? null : trips.get(r.trip);
+					if (trip != null && trip.size() > 1)
+					{
+						if (drawn.add(r.trip))
+						{
+							fightList.add(tripCard(r.trip, trip, year));
+							fightList.add(Box.createVerticalStrut(4));
+						}
+					}
+					else
 					{
 						fightList.add(fightRow(r, year));
 						fightList.add(Box.createVerticalStrut(4));
 					}
 				}
-				fightList.add(part("Recent", null, null));
-			}
-			java.util.Set<String> drawn = new java.util.HashSet<>();
-			for (EncounterShelf.Row r : fightRows)
-			{
-				List<EncounterShelf.Row> trip = r.trip == null ? null : trips.get(r.trip);
-				if (trip != null && trip.size() > 1)
+				if (fightMore > 0)
 				{
-					if (drawn.add(r.trip))
-					{
-						fightList.add(tripCard(r.trip, trip, year));
-						fightList.add(Box.createVerticalStrut(4));
-					}
+					fightList.add(left(small(fightMore == 1 ? "and 1 older in the folder" : "and " + fightMore + " older in the folder")));
 				}
-				else if (!r.kept && !r.featured)
+			}
+			else
+			{
+				List<EncounterShelf.Row> sorted = new java.util.ArrayList<>(shown);
+				if (fightViewOn.equals(VIEW_KEPT))
+				{
+					// (the featured one first, then newest first)
+					sorted.sort((a, b) -> Boolean.compare(b.featured, a.featured));
+				}
+				else if (fightViewOn.equals(VIEW_BEST))
+				{
+					// (by boss, as the page's entities slain has them; a raid's team sizes newest first)
+					sorted.sort(java.util.Comparator.comparing((EncounterShelf.Row r) -> r.who == null ? "" : r.who.toLowerCase(java.util.Locale.ROOT)));
+				}
+				if (sorted.isEmpty())
+				{
+					fightList.add(left(small("<html><div style='width:155px'>" + esc(emptyView(fightViewOn)) + "</div></html>")));
+				}
+				for (EncounterShelf.Row r : sorted)
 				{
 					fightList.add(fightRow(r, year));
 					fightList.add(Box.createVerticalStrut(4));
 				}
-			}
-			if (fightMore > 0)
-			{
-				fightList.add(left(small(fightMore == 1 ? "and 1 older in the folder" : "and " + fightMore + " older in the folder")));
 			}
 		}
 		fightList.revalidate();
 		fightList.repaint();
 	}
 
-	/** A part's heading in the list: its words (pressed, {@code toggle} runs and the list's drawn again; null: none). */
-	private JPanel part(String words, String tip, Runnable toggle)
+	/** The list's views, in the dropdown's order (Collection log only where the chat's !outside is: its fights name
+	 *  their slots). */
+	static List<String> fightViews()
 	{
-		JLabel l = new JLabel(words);
-		l.setFont(FontManager.getRunescapeSmallFont());
-		l.setForeground(toggle != null ? LIME : ColorScheme.LIGHT_GRAY_COLOR);
-		if (tip != null)
+		List<String> v = new java.util.ArrayList<>(java.util.Arrays.asList(VIEW_RECENT, VIEW_KEPT, VIEW_BEST));
+		v.add(VIEW_LOG);
+		v.add(VIEW_GLIMPSES);
+		return v;
+	}
+
+	/** How many a view holds as its dropdown says it: a trip's recordings one, in Recent, as the list draws them. */
+	static int viewCount(String view, List<EncounterShelf.Row> rows)
+	{
+		if (!VIEW_RECENT.equals(view))
 		{
-			l.setToolTipText(tip);
+			return rows.size();
 		}
-		if (toggle != null)
+		java.util.Map<String, Integer> trips = new java.util.HashMap<>();
+		for (EncounterShelf.Row r : rows)
 		{
-			l.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-			l.addMouseListener(new java.awt.event.MouseAdapter()
+			if (r.trip != null)
 			{
-				@Override
-				public void mousePressed(java.awt.event.MouseEvent e)
-				{
-					toggle.run();
-					showFights();
-				}
-			});
+				trips.merge(r.trip, 1, Integer::sum);
+			}
 		}
-		JPanel p = left(l);
-		p.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
-		return p;
+		int n = 0;
+		java.util.Set<String> counted = new java.util.HashSet<>();
+		for (EncounterShelf.Row r : rows)
+		{
+			n += r.trip == null || trips.get(r.trip) < 2 || counted.add(r.trip) ? 1 : 0;
+		}
+		return n;
+	}
+
+	/** A glimpse's kind in words. */
+	static String glimpseWord(String kind)
+	{
+		switch (kind)
+		{
+			case "pet":
+				return "a pet";
+			case "level":
+				return "a level";
+			case "slot":
+				return "a log slot";
+			case "task":
+				return "a combat task";
+			default:
+				return kind;
+		}
+	}
+
+	/** What an empty view says. */
+	static String emptyView(String view)
+	{
+		switch (view)
+		{
+			case VIEW_KEPT:
+				return "None kept for good yet: tick keep for good on one on your page and it stays past its days.";
+			case VIEW_BEST:
+				return "None yet: your quickest kill of each boss on your page shows here, kept by your page by itself.";
+			case VIEW_LOG:
+				return "None yet: a fight that adds to your collection log shows here once it's on your page, kept by"
+					+ " itself (the game's Collection log - New addition notification setting needs to be on).";
+			case VIEW_GLIMPSES:
+				return "None yet: a pet, a level or a collection log slot outside a fight shows here as a glimpse, as the"
+					+ " plugin's Glimpse settings tick them.";
+			default:
+				return "None yet.";
+		}
 	}
 
 	/**
@@ -1383,6 +1634,16 @@ public class OutsidePanel extends PluginPanel
 		JPanel factRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		factRow.setOpaque(false);
 		factRow.add(facts);
+		if (r.glimpse != null)
+		{
+			// (a glimpse, marked apart from the encounters it's listed among: what it caught)
+			JLabel how = small(" · glimpse: " + glimpseWord(r.glimpse));
+			how.setForeground(GLIMPSE);
+			factRow.add(how);
+			box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, GLIMPSE),
+				BorderFactory.createEmptyBorder(4, 4, 6, 6)));
+		}
+		else
 		if (r.died || r.killed)
 		{
 			JLabel how = small(r.died ? " · died" : " · killed");
@@ -1391,11 +1652,29 @@ public class OutsidePanel extends PluginPanel
 		}
 		factRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, factRow.getPreferredSize().height));
 		box.add(factRow);
+		// (12/03/2026: why the page keeps it by itself, as its tile there says)
+		if (r.best)
+		{
+			JLabel best = small("best time on your page");
+			best.setForeground(GOLD);
+			best.setToolTipText("Your quickest kill of this boss on your page (a raid's, of its team size): your page keeps it"
+				+ " until you beat it");
+			box.add(clear(left(best)));
+		}
+		if (!r.slots.isEmpty())
+		{
+			JLabel log = small("<html><div style='width:150px'>new in your log: " + esc(String.join(", ", r.slots)) + "</div></html>");
+			log.setForeground(LOG_ORANGE);
+			log.setToolTipText("The game added these to your collection log in this fight: your page keeps it, and !outside"
+				+ " in the chat names the kill count each came at");
+			box.add(clear(left(log)));
+		}
 		if (r.pageOnly)
 		{
 			// (11/30/2026: kept on the page, its recording gone from this computer, as the folder's size cap took the oldest)
 			JLabel gone = small("<html><div style='width:150px'>on your page only: its recording's no longer on this computer</div></html>");
-			gone.setToolTipText("Kept for good recordings stay in the folder from now on; this one went before that");
+			gone.setToolTipText("Recordings your page keeps (kept for good, featured, best times, collection log slots') stay in"
+				+ " the folder from now on; this one went before that");
 			JPanel goneRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 			goneRow.setOpaque(false);
 			goneRow.add(gone);
@@ -1425,7 +1704,8 @@ public class OutsidePanel extends PluginPanel
 			keep.setEnabled(theirs && !r.featured);
 			keep.setToolTipText(r.featured ? "The featured one is always kept; feature another to let this one go"
 				: "Ticked, it stays on your page past its days (" + fightsKept + " of " + fightsKeptMost + " kept); not, it goes"
-				+ " with its days or when newer ones push it off");
+				+ " with its days or when newer ones push it off" + (r.best || !r.slots.isEmpty()
+				? " (this one your page keeps anyway, as " + (r.best ? "a best time" : "a collection log slot's fight") + ")" : ""));
 			keep.addActionListener(e -> hooks.keepFight(r.file, keep.isSelected()));
 			JPanel keepRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 			keepRow.setOpaque(false);

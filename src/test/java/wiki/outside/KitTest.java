@@ -74,6 +74,12 @@ public class KitTest
 		Set<Integer> more = kit.unnamed(now);
 		assertEquals(2, more.size());
 		assertTrue(more.contains(5295) && more.contains(2434));
+		// (and the bolt pouch's, 12/03/2026: its empty slots in their places)
+		now.put("bolts", Kit.slots(new int[]{21967, -1, 9245, 21969}, new int[]{1548, 0, 88, 924}, 4));
+		assertEquals("[[21967,1548],null,[9245,88],[21969,924]]", now.get("bolts").toString());
+		Set<Integer> bolts = kit.unnamed(now);
+		assertEquals(3, bolts.size());
+		assertTrue(bolts.contains(21967) && bolts.contains(9245) && bolts.contains(21969));
 	}
 
 	@Test
@@ -100,6 +106,7 @@ public class KitTest
 		assertEquals(0, h.getAsJsonArray("bag").size());
 		assertEquals(0, h.getAsJsonArray("seeds").size());
 		assertEquals(0, h.getAsJsonArray("barrel").size());
+		assertEquals(0, h.getAsJsonArray("bolts").size());
 		assertTrue(h.get("quiver").isJsonNull());
 	}
 

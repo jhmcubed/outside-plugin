@@ -31,7 +31,10 @@ public interface OutsideConfig extends Config
 		keyName = "stationKey",
 		name = "Station key",
 		description = "Your page's key (it starts outstation1:): made for you by \"Make my Outside page\" in the Outside"
-			+ " side tab and kept with your account, so this stays blank. Paste one here only if you were given one.",
+			+ " side tab and kept with your account, so this stays blank. Paste one here only if you were given one."
+			+ " To copy it, use the side tab's Copy my station key: this box won't let it be copied.",
+		// (secret: RuneLite draws it as a password box, which Java won't copy out of; 12/04/2026, Jace, his key lost to that:
+		// "keep it secret, add the description wording to update 9", so the words point at the side tab's button)
 		secret = true,
 		position = 0,
 		section = advancedSection
@@ -62,7 +65,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "items",
 		name = "Gear and inventory",
-		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch and quiver",
+		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch, bolt pouch and quiver",
 		position = 0,
 		section = shownSection
 	)
@@ -106,6 +109,37 @@ public interface OutsideConfig extends Config
 		section = shownSection
 	)
 	default boolean slayer()
+	{
+		return true;
+	}
+
+	// (12/03/2026, update 9: the music cape's count, for the page's music badge; Progress.readMusic. Position 3 with the
+	// slayer task: "Music tracks" sorts before it, so it comes after quests and diaries)
+	@ConfigItem(
+		keyName = "music",
+		name = "Music tracks",
+		description = "How many music tracks you've unlocked and how many the music cape needs (every track but the"
+			+ " holiday ones), as the game's music tab counts them",
+		position = 3,
+		section = shownSection
+	)
+	default boolean music()
+	{
+		return true;
+	}
+
+	// (12/04/2026, Jace: mass Nex's uniques split by the damage each player did, then the Hueycoatl and the Nightmare;
+	// BossShare. Position 3 with the slayer task and the music tracks)
+	@ConfigItem(
+		keyName = "contribution",
+		name = "Group boss contribution",
+		description = "Your share of each kill's damage at Nex, the Hueycoatl and the Nightmare (with Nex's MVP and the"
+			+ " Nightmare's team size), so your page counts how dry you are for their drops by your share of each kill's"
+			+ " chance, as the game splits it, not as if you'd killed them alone",
+		position = 3,
+		section = shownSection
+	)
+	default boolean contribution()
 	{
 		return true;
 	}
@@ -154,7 +188,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "bank",
 		name = "Bank",
-		description = "On (to begin with): your whole bank (every item, how many, and its tabs) goes to your Outside"
+		description = "Off (to begin with). On, your whole bank (every item, how many, and its tabs) goes to your Outside"
 			+ " page with your next update after you use it (Update my page, the one after you log in, or the hourly one), where anyone can see it",
 		warning = "On, your whole bank (every item and how many) goes to the Outside relay, a server not controlled"
 			+ " or verified by the RuneLite developers, with your next update after you use your bank, and your Outside page shows it to"
@@ -164,13 +198,13 @@ public interface OutsideConfig extends Config
 	)
 	default boolean bank()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
 		keyName = "deathbank",
 		name = "Deathbank",
-		description = "On (to begin with): when a death makes a deathbank (the Item Retrieval Service's, as at"
+		description = "Off (to begin with). On, when a death makes a deathbank (the Item Retrieval Service's, as at"
 			+ " Hespori, Zulrah or Vorkath), what it took and which one it is go to your Outside page, where anyone"
 			+ " can see them, with your next update (and again as its window shows it after you look in it). Emptied, it comes off your page",
 		warning = "On, each time a death makes a deathbank or you look in one, what's in it (every item and how many) and which boss or place"
@@ -181,7 +215,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean deathbank()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
@@ -278,6 +312,25 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
+	// (12/03/2026, Jace: RuneProfile's "!log nex" for Outside; its own command, since RuneLite keeps one a name: LogCommand)
+	@ConfigItem(
+		keyName = "logCommand",
+		name = "Answer !outside in the chat",
+		description = "On (to begin with): when anyone types !outside and a collection log page in the chat (!outside nex,"
+			+ " !outside cox; !outside missing nex for what they haven't had; !outside alone for their log's count), your"
+			+ " chat shows that page of the collection log on their Outside page in place of the line: how many of its slots"
+			+ " they have, their kill count and each item they've had. Only pages open to anyone and proven theirs answer",
+		warning = "On, when someone types !outside in your chat, their name and the page they asked for go to the Outside"
+			+ " relay, a server not controlled or verified by the RuneLite developers, to fetch the answer (as with any"
+			+ " website, it sees your IP address).",
+		position = 13,
+		section = shownSection
+	)
+	default boolean logCommand()
+	{
+		return true;
+	}
+
 	// (11/21/2026, ghillie's claude/outstation.md, "Encounters on Outside: the night's design": Encounter Recorder's
 	// recorder folded in, its files on this computer; round two, each one up by itself unless that's switched off)
 	@ConfigItem(
@@ -359,5 +412,73 @@ public interface OutsideConfig extends Config
 	default int encounterKeepMb()
 	{
 		return 200;
+	}
+
+	// (update 10, 12/04/2026: glimpses, moments outside a fight; Jace named them; each kind its own switch, which also
+	// says what can reach the owner's Discord, as an encounter does)
+	@ConfigItem(
+		keyName = "glimpses",
+		name = "Glimpses",
+		description = "On (to begin with): a moment outside a fight that you tick below (a pet, a level, a collection log slot,"
+			+ " a combat task) is recorded as a glimpse, from the game's own line for about 4 seconds, with its scene moment,"
+			+ " and kept and put on your page as an encounter is (Put each encounter on my page). Nothing is recorded"
+			+ " before the game's line, never during an encounter (it's in the encounter), never in the Wilderness, a PvP"
+			+ " area or on a PvP world. Needs Record my encounters on",
+		position = 5,
+		section = encountersSection
+	)
+	default boolean glimpses()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpsePets",
+		name = "Glimpse: pets",
+		description = "A pet's coming (the game's \"You have a funny feeling…\"), skilling pets too, till it's beside you",
+		position = 6,
+		section = encountersSection
+	)
+	default boolean glimpsePets()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseLevel",
+		name = "Glimpse: levels from",
+		description = "A level gained at or above this one (99: only 99s; 0: none)",
+		position = 7,
+		section = encountersSection
+	)
+	@net.runelite.client.config.Range(min = 0, max = 99)
+	default int glimpseLevel()
+	{
+		return 99;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseSlots",
+		name = "Glimpse: collection log slots",
+		description = "A new collection log slot outside a fight (the game's \"New item added to your collection log\" line,"
+			+ " which the game's own Collection log notification setting turns on)",
+		position = 8,
+		section = encountersSection
+	)
+	default boolean glimpseSlots()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseTasks",
+		name = "Glimpse: combat tasks",
+		description = "A combat achievement task completed outside a fight",
+		position = 9,
+		section = encountersSection
+	)
+	default boolean glimpseTasks()
+	{
+		return true;
 	}
 }

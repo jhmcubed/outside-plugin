@@ -129,6 +129,46 @@ public class EncounterStripTest
 			+ "\"died\":true,\"taken\":5,\"dealt\":7,\"public\":false}", EncounterStrip.meta(s, false));
 	}
 
+	/** The chat's !outside (12/03/2026): a recording names the collection log slots the game said it added, and the kill
+	 *  count it gave with the first; the meta carries both. */
+	static final String SLOTS_IN = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Nex\",\"startedMs\":1795196500541}\n"
+		+ "{\"t\":5,\"c\":2,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Your Nex kill count is: 1,198.\"}\n"
+		+ "{\"t\":6,\"c\":3,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"New item added to your collection log: Nihil horn\"}\n"
+		+ "{\"t\":6,\"c\":3,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"New item added to your collection log: Nihil horn\"}\n"
+		+ "{\"t\":6,\"c\":3,\"e\":\"chat\",\"type\":\"PUBLICCHAT\",\"who\":{\"k\":\"me\"},\"text\":\"New item added to your collection log: Twisted bow\"}\n"
+		+ "{\"t\":7,\"c\":4,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Your Nex kill count is: 1,199.\"}\n"
+		+ "{\"t\":8,\"c\":5,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"New item added to your collection log: Torva full helm (damaged)\"}\n";
+
+	@Test
+	public void namesTheSlotsItFilled()
+	{
+		EncounterStrip.Summary s = EncounterStrip.summary(SLOTS_IN);
+		assertEquals(java.util.Arrays.asList("Nihil horn", "Torva full helm (damaged)"), s.slots);
+		assertEquals(1198, s.kc);
+		assertEquals("{\"foe\":\"Nex\",\"label\":\"Nex\",\"at\":1795196500541,\"ticks\":8,\"died\":false,\"taken\":0,\"dealt\":0,"
+			+ "\"slots\":[\"Nihil horn\",\"Torva full helm (damaged)\"],\"kc\":1198}", EncounterStrip.meta(s, null));
+		// (no slot: its last count; the slot before the count line: the count after it)
+		EncounterStrip.Summary none = EncounterStrip.summary(SLOTS_IN.replace("New item added to your collection log", "Valuable drop"));
+		assertTrue(none.slots.isEmpty());
+		assertEquals(1199, none.kc);
+		assertTrue(EncounterStrip.meta(none, null).endsWith(",\"kc\":1199}"));
+		EncounterStrip.Summary after = EncounterStrip.summary("{\"t\":1,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"New item added to your collection log: Vorki\"}\n"
+			+ "{\"t\":1,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Your Vorkath kill count is: 418.\"}\n");
+		assertEquals(418, after.kc);
+		// (nothing of either: neither in the meta, as before)
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(IN), false).contains("slots"));
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(IN), false).contains("kc"));
+	}
+
+	@Test
+	public void aKillsCount()
+	{
+		assertEquals(1198, EncounterStrip.killCount("Your Nex kill count is: 1,198."));
+		assertEquals(54, EncounterStrip.killCount("Your completed Chambers of Xeric count is: 54."));
+		assertEquals(-1, EncounterStrip.killCount("Your Rooftop lap count is: 5."));
+		assertEquals(-1, EncounterStrip.killCount("Nihil horn"));
+	}
+
 	/** Round five (11/21/2026): a window's picture is never searched for names (a short one could match its base64 and
 	 *  break the PNG), its title is; the window and window_close lines kept. OUT from strip.js under node. */
 	static final String WIN_IN = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"x\",\"player\":\"Mr Me\"}\n"

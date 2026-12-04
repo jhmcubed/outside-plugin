@@ -21,9 +21,11 @@ import net.runelite.api.gameval.VarbitID;
  * - combat achievements: the points varbit, each tier's tasks done and the points that tier needs;
  * - the slayer task: as RuneLite's own slayer plugin reads it, the creature's name from the game's slayer task table
  *   (a boss task's through the boss table), the area a master named from the area table, the amount given with the
- *   game's later changes to it, the points and the streak.
+ *   game's later changes to it, the points and the streak;
+ * - music (12/03/2026, update 9): the tracks unlocked and those the music cape needs, as the game's music tab counts
+ *   them from its music table and unlock varps, without the holiday tracks (musicCount).
  * What reads the client runs on the client thread. The shapes are docs/protocol.md's ("quests", "diaries", "combat",
- * "slayer").
+ * "slayer", "music").
  */
 final class Progress
 {
@@ -209,6 +211,107 @@ final class Progress
 		return own > 0 ? own : parts == null ? 0 : Math.max(0, parts);
 	}
 
+	/** The varps a music track's unlock is a bit of: the music table's [index, bit] is bit `bit` of the index'th, 1 to 28
+	 *  (the game's proc 7305, ^music_varpcount 28). */
+	static final int[] MUSIC_VARPS = {VarPlayerID.MUSICMULTI_1, VarPlayerID.MUSICMULTI_2, VarPlayerID.MUSICMULTI_3, VarPlayerID.MUSICMULTI_4,
+		VarPlayerID.MUSICMULTI_5, VarPlayerID.MUSICMULTI_6, VarPlayerID.MUSICMULTI_7, VarPlayerID.MUSICMULTI_8, VarPlayerID.MUSICMULTI_9,
+		VarPlayerID.MUSICMULTI_10, VarPlayerID.MUSICMULTI_11, VarPlayerID.MUSICMULTI_12, VarPlayerID.MUSICMULTI_13, VarPlayerID.MUSICMULTI_14,
+		VarPlayerID.MUSICMULTI_15, VarPlayerID.MUSICMULTI_16, VarPlayerID.MUSICMULTI_17, VarPlayerID.MUSICMULTI_18, VarPlayerID.MUSICMULTI_19,
+		VarPlayerID.MUSICMULTI_20, VarPlayerID.MUSICMULTI_21, VarPlayerID.MUSICMULTI_22, VarPlayerID.MUSICMULTI_23, VarPlayerID.MUSICMULTI_24,
+		VarPlayerID.MUSICMULTI_25, VarPlayerID.MUSICMULTI_26, VarPlayerID.MUSICMULTI_27, VarPlayerID.MUSICMULTI_28};
+	/** the music table's holiday types the cape doesn't need, 1 to 3 (Easter, Halloween, Christmas: the 20 tracks the wiki's
+	 *  Music cape page lists, only its trim needs them). 4, the birthday's, is Museum Medley alone, which the Old School
+	 *  Museum unlocks any time: the wiki doesn't leave it out, so it counts. */
+	static final int HOLIDAY_FIRST = 1, HOLIDAY_LAST = 3;
+	/** the music table's restricted content that's Sailing (the game's proc 8951: 1, restricted while the server's
+	 *  CONTENT_RESTRICT_SAILING_SERVERSIDE is 1 or more; any other, never) */
+	static final int RESTRICT_SAILING = 1;
+
+	/** A music track as the game's music table (DBTableID.Music) has it, what the count reads. */
+	static final class Track
+	{
+		final boolean hidden;
+		final int holiday;
+		final int release;
+		final boolean restricted;
+		final boolean automatic;
+		final int index;
+		final int bit;
+
+		Track(boolean hidden, int holiday, int release, boolean restricted, boolean automatic, int index, int bit)
+		{
+			this.hidden = hidden;
+			this.holiday = holiday;
+			this.release = release;
+			this.restricted = restricted;
+			this.automatic = automatic;
+			this.index = index;
+			this.bit = bit;
+		}
+	}
+
+	/**
+	 * The music cape's count (12/03/2026, update 9, for the page's music badge): [tracks unlocked, tracks the cape needs].
+	 * As the game's music tab counts its "Unlocked: X / Y" (its proc 9290): Y the tracks it lists (those not hidden), X
+	 * those of them unlocked that are out (release type 1) and not restricted on this world, at most Y; both here without
+	 * the holiday tracks, which the cape doesn't need ("obtainable by players who have unlocked all non-holiday music
+	 * tracks", the wiki's Music cape page). Null when a track's unlock is in a varp past the 28 known: the game has added
+	 * more, and nothing goes rather than a wrong count.
+	 */
+	static int[] musicCount(List<Track> tracks, int[] varps)
+	{
+		int unlocked = 0, needed = 0;
+		for (Track t : tracks)
+		{
+			if (t.hidden || t.holiday >= HOLIDAY_FIRST && t.holiday <= HOLIDAY_LAST)
+			{
+				continue;
+			}
+			needed++;
+			if (t.release != 1 || t.restricted)
+			{
+				continue;
+			}
+			Boolean u = unlocked(t, varps);
+			if (u == null)
+			{
+				return null;
+			}
+			if (u)
+			{
+				unlocked++;
+			}
+		}
+		return new int[]{Math.min(unlocked, needed), needed};
+	}
+
+	/** One track unlocked, as the game's music_isunlocked (proc 252) has it: one unlocked from the start is; one whose
+	 *  varp is past those known, null; one with no varp (an index under 1 or a bit under 0) is; else its bit. */
+	static Boolean unlocked(Track t, int[] varps)
+	{
+		if (t.automatic)
+		{
+			return true;
+		}
+		if (t.index > varps.length)
+		{
+			return null;
+		}
+		if (t.index < 1 || t.bit < 0)
+		{
+			return true;
+		}
+		return t.bit < 32 && (varps[t.index - 1] >>> t.bit & 1) == 1;
+	}
+
+	static JsonArray music(int[] count)
+	{
+		JsonArray a = new JsonArray();
+		a.add(count[0]);
+		a.add(count[1]);
+		return a;
+	}
+
 	/** A field's first value, or null when the row has none. */
 	private static Object field(Client c, int row, int column)
 	{
@@ -369,6 +472,107 @@ final class Progress
 			needs[i] = c.getVarbitValue(CA_NEEDS[i]);
 		}
 		return combat(c.getVarbitValue(VarbitID.CA_POINTS), done, needs);
+	}
+
+	/** What the music count depends on, cheaply: the unlock varps and the Sailing restriction. Counted again when it changes. */
+	static long musicKey(Client c)
+	{
+		long h = c.getVarbitValue(VarbitID.CONTENT_RESTRICT_SAILING_SERVERSIDE);
+		for (int v : MUSIC_VARPS)
+		{
+			h = h * 31 + c.getVarpValue(v);
+		}
+		return h;
+	}
+
+	/** The music cape's count (musicCount) from the game's music table and the unlock varps; null when the table can't be
+	 *  read as expected. */
+	static JsonArray readMusic(Client c)
+	{
+		try
+		{
+			List<Integer> rows = c.getDBTableRows(DBTableID.Music.ID);
+			if (rows == null || rows.isEmpty())
+			{
+				return null;
+			}
+			boolean sailingOff = c.getVarbitValue(VarbitID.CONTENT_RESTRICT_SAILING_SERVERSIDE) >= 1;
+			List<Track> tracks = new java.util.ArrayList<>();
+			for (int row : rows)
+			{
+				// (unset columns as the table's defaults: not hidden, no holiday, release type 1, not unlocked from the start,
+				// no varp [-1, -1])
+				int[] varbit = musicVar(c, row);
+				int index = varbit[0], bit = varbit[1];
+				tracks.add(new Track(boolOf(field(c, row, DBTableID.Music.COL_HIDDEN), false), intOf(field(c, row, DBTableID.Music.COL_HOLIDAY), -1),
+					intOf(field(c, row, DBTableID.Music.COL_RELEASE_TYPE), 1), sailingOff && sailing(c, row),
+					boolOf(field(c, row, DBTableID.Music.COL_AUTOMATIC_UNLOCK), false), index, bit));
+			}
+			int[] varps = new int[MUSIC_VARPS.length];
+			for (int i = 0; i < varps.length; i++)
+			{
+				varps[i] = c.getVarpValue(MUSIC_VARPS[i]);
+			}
+			int[] count = musicCount(tracks, varps);
+			return count == null ? null : music(count);
+		}
+		catch (RuntimeException e)
+		{
+			return null;
+		}
+	}
+
+	/** A track's [index, bit] (its `variable`), [-1, -1] with none. RuneLite gives a two-value column a value at a time
+	 *  (12/03/2026, the local world: getDBTableField(row, variable, 0) [24], (…, 1) [4], for the cache's [24, 4]); the pair
+	 *  whole at 0 is taken too. */
+	static int[] musicVar(Client c, int row)
+	{
+		Object[] v = c.getDBTableField(row, DBTableID.Music.COL_VARIABLE, 0);
+		if (v != null && v.length > 1)
+		{
+			return new int[]{intOf(v[0], -1), intOf(v[1], -1)};
+		}
+		int index = v == null || v.length == 0 ? -1 : intOf(v[0], -1);
+		if (index < 0)
+		{
+			return new int[]{-1, -1};
+		}
+		Object[] b;
+		try
+		{
+			b = c.getDBTableField(row, DBTableID.Music.COL_VARIABLE, 1);
+		}
+		catch (RuntimeException e)
+		{
+			b = null;
+		}
+		return new int[]{index, b == null || b.length == 0 ? -1 : intOf(b[0], -1)};
+	}
+
+	/** A track restricted to Sailing (any of its restricted content RESTRICT_SAILING, as the game's proc 8943 reads them). */
+	private static boolean sailing(Client c, int row)
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			Object[] v;
+			try
+			{
+				v = c.getDBTableField(row, DBTableID.Music.COL_RESTRICTED_CONTENT, i);
+			}
+			catch (RuntimeException e)
+			{
+				break;   // (past the row's last)
+			}
+			if (v == null || v.length == 0)
+			{
+				break;
+			}
+			if (intOf(v[0], 0) == RESTRICT_SAILING)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** What the slayer reads depend on, as a key: the names are looked up again only when it changes. */

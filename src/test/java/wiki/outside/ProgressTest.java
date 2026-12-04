@@ -10,7 +10,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Quests, diaries, combat achievements and the slayer task (11/15/2026): the shapes docs/protocol.md gives them. */
+/** Quests, diaries, combat achievements and the slayer task (11/15/2026), and the music cape's count (12/03/2026): the
+ *  shapes docs/protocol.md gives them. */
 public class ProgressTest
 {
 	@Test
@@ -92,6 +93,138 @@ public class ProgressTest
 		assertEquals("[\"Bear Your Soul\"]", q.getAsJsonArray("mini").toString());
 		assertEquals(5, q.getAsJsonObject("qp").get("Dragon Slayer II").getAsInt());
 		assertTrue(!q.getAsJsonObject("qp").has("Bear Your Soul"));
+	}
+
+	/** A track: hidden, holiday, release type, restricted, unlocked from the start, [index, bit]. */
+	private static Progress.Track track(boolean hidden, int holiday, int release, boolean restricted, boolean automatic, int index, int bit)
+	{
+		return new Progress.Track(hidden, holiday, release, restricted, automatic, index, bit);
+	}
+
+	@Test
+	public void theMusicCapesCountIsTheTabsWithoutTheHolidayTracks()
+	{
+		// (12/03/2026, update 9: the music tab's "Unlocked: X / Y" (the game's proc 9290), without holiday types 1 to 3)
+		int[] varps = new int[Progress.MUSIC_VARPS.length];
+		varps[0] = 0b101;          // (MUSICMULTI_1: bits 0 and 2)
+		varps[27] = 1 << 31;       // (MUSICMULTI_28: bit 31)
+		assertEquals("[4,7]", Progress.music(Progress.musicCount(Arrays.asList(
+			track(false, -1, 1, false, false, 1, 0),    // unlocked
+			track(false, -1, 1, false, false, 1, 1),    // not
+			track(false, -1, 1, false, false, 28, 31),  // unlocked, in the last varp
+			track(false, -1, 1, false, true, 1, 1),     // unlocked from the start
+			track(false, -1, 1, false, false, -1, -1),  // no varp: unlocked, as the game has it
+			track(false, -1, 1, true, false, 1, 2),     // restricted on this world: needed, never counted unlocked
+			track(false, 4, 1, false, false, 1, 3),     // Museum Medley (the birthday's, 4): needed
+			track(false, 3, 1, false, false, 1, 0),     // a Christmas track, unlocked: not needed, not counted
+			track(false, 1, 1, false, false, 1, 0),     // an Easter one
+			track(true, -1, 1, false, false, 1, 0)      // hidden: not listed
+		), varps)).toString());
+		// (not out yet, release type 0: needed, never unlocked; as the game's Y counts it)
+		assertEquals("[0,1]", Progress.music(Progress.musicCount(Collections.singletonList(track(false, -1, 0, false, false, 1, 0)), varps)).toString());
+		assertEquals("[0,0]", Progress.music(Progress.musicCount(Collections.emptyList(), varps)).toString());
+	}
+
+	@Test
+	public void aTrackInAVarpPastThoseKnownSendsNothing()
+	{
+		// (the game has added a varp: rather nothing than a wrong count; though a holiday or hidden one isn't looked at)
+		int[] varps = new int[Progress.MUSIC_VARPS.length];
+		assertEquals(null, Progress.musicCount(Collections.singletonList(track(false, -1, 1, false, false, 29, 0)), varps));
+		assertEquals("[0,0]", Progress.music(Progress.musicCount(Collections.singletonList(track(true, -1, 1, false, false, 29, 0)), varps)).toString());
+		assertEquals(28, Progress.MUSIC_VARPS.length);
+		assertEquals(20, Progress.MUSIC_VARPS[0]);
+		assertEquals(6014, Progress.MUSIC_VARPS[27]);
+	}
+
+	/**
+	 * A client answering the music table as RuneLite 1.13.7 did in the local world (12/03/2026): a two-value column a value
+	 * at a time (`variable` [24, 4]: tuple 0 [24], tuple 1 [4]), an unset column with a default as that default and one
+	 * without as nothing; `pairWhole`, the pair at tuple 0 instead. Rows: {hidden, holiday, automatic, index, bit}.
+	 */
+	private static net.runelite.api.Client fakeClient(int[][] rows, int[] varps, boolean pairWhole)
+	{
+		return (net.runelite.api.Client) java.lang.reflect.Proxy.newProxyInstance(ProgressTest.class.getClassLoader(),
+			new Class<?>[]{net.runelite.api.Client.class}, (proxy, method, a) ->
+			{
+				switch (method.getName())
+				{
+					case "getDBTableRows":
+						java.util.List<Integer> ids = new java.util.ArrayList<>();
+						for (int i = 0; i < rows.length; i++)
+						{
+							ids.add(i);
+						}
+						return ids;
+					case "getDBTableField":
+						int[] r = rows[(Integer) a[0]];
+						int col = (Integer) a[1], tuple = (Integer) a[2];
+						if (col == net.runelite.api.gameval.DBTableID.Music.COL_VARIABLE)
+						{
+							if (r[3] < 0)
+							{
+								return new Object[]{-1};
+							}
+							return pairWhole ? new Object[]{r[3], r[4]} : new Object[]{tuple == 0 ? r[3] : r[4]};
+						}
+						if (col == net.runelite.api.gameval.DBTableID.Music.COL_HIDDEN)
+						{
+							return new Object[]{r[0]};
+						}
+						if (col == net.runelite.api.gameval.DBTableID.Music.COL_HOLIDAY)
+						{
+							return new Object[]{r[1]};
+						}
+						if (col == net.runelite.api.gameval.DBTableID.Music.COL_AUTOMATIC_UNLOCK)
+						{
+							return new Object[]{r[2]};
+						}
+						if (col == net.runelite.api.gameval.DBTableID.Music.COL_RELEASE_TYPE)
+						{
+							return new Object[]{1};
+						}
+						return new Object[0];
+					case "getVarpValue":
+						int id = (Integer) a[0];
+						for (int i = 0; i < Progress.MUSIC_VARPS.length; i++)
+						{
+							if (Progress.MUSIC_VARPS[i] == id)
+							{
+								return varps[i];
+							}
+						}
+						return 0;
+					case "getVarbitValue":
+						return 0;
+					default:
+						throw new UnsupportedOperationException(method.getName());
+				}
+			});
+	}
+
+	@Test
+	public void theMusicTableIsReadAsRuneLiteGivesIt()
+	{
+		// (12/03/2026: read with the pair whole at tuple 0, every track came out unlocked, [846, 846] in the local world
+		// against the game's 23 / 866; each value is its own tuple)
+		int[][] rows = {
+			{0, -1, 0, 24, 4},   // in MUSICMULTI_24, bit 4: unlocked below
+			{0, -1, 0, 1, 1},    // not
+			{0, -1, 1, 1, 3},    // unlocked from the start
+			{0, -1, 0, -1, -1},  // no varp
+			{0, 3, 0, 1, 0},     // a Christmas track, unlocked: not counted
+			{1, -1, 0, 1, 0},    // hidden
+		};
+		int[] varps = new int[Progress.MUSIC_VARPS.length];
+		varps[23] = 1 << 4;
+		varps[0] = 1;
+		for (boolean whole : new boolean[]{false, true})
+		{
+			net.runelite.api.Client c = fakeClient(rows, varps, whole);
+			assertEquals("[24,4]", Arrays.toString(Progress.musicVar(c, 0)).replace(" ", ""));
+			assertEquals("[-1,-1]", Arrays.toString(Progress.musicVar(c, 3)).replace(" ", ""));
+			assertEquals("[3,4]", Progress.readMusic(c).toString());
+		}
 	}
 
 	@Test

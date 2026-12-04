@@ -44,6 +44,7 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.ActorDeath;
@@ -68,6 +69,7 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfile;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
@@ -81,7 +83,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Outside: the player's own game on their Outside page, each part behind its own switch: what they wear and carry
- * (with the looting bag, rune pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
+ * (with the looting bag, rune pouch, bolt pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
  * diaries, combat achievements and slayer task (Progress).
  * The snapshot (11/16/2026, the Plugin Hub's answer; docs/protocol.md, "The snapshot"): all of it posted once when
  * they press "Update my page" in the side tab, and hourly while they're logged in (AUTO_SYNC_MINUTES, as RuneProfile's),
@@ -123,8 +125,8 @@ public class OutsidePlugin extends Plugin
 	/** "Update my page" once a minute at most */
 	static final long UPDATE_EVERY_MS = 60_000L;
 	/** what a snapshot carries (the rest of read()'s fields are the socket's) */
-	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "seeds", "barrel", "quiver",
-		"charges", "skills", "quests", "diaries", "combat", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
+	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel", "quiver",
+		"charges", "skills", "quests", "diaries", "combat", "music", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
 
 	@Inject
 	private Client client;
@@ -144,6 +146,27 @@ public class OutsidePlugin extends Plugin
 	// (the game's own item search in the chatbox, as the bank tags' icon picker: the goal item's, 11/17/2026)
 	@Inject
 	private net.runelite.client.game.chatbox.ChatboxItemSearch goalSearch;
+
+	// (the chat's !outside, 12/03/2026: LogCommand)
+	@Inject
+	private net.runelite.client.chat.ChatCommandManager chatCommands;
+
+	@Inject
+	private net.runelite.client.game.ChatIconManager chatIcons;
+
+	/** each item's chat icon (ChatIconManager's id), reserved the first time a line shows it; the client's thread */
+	private final Map<Integer, Integer> logIcons = new HashMap<>();
+	/** the relay's answers by address, each {when (ms), the answer}, kept LogCommand.FRESH_MS, the newest 64 */
+	private final Map<String, Object[]> logHeld = new LinkedHashMap<String, Object[]>(16, 0.75f, true)
+	{
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Object[]> eldest)
+		{
+			return size() > 64;
+		}
+	};
+	/** when each ask in the last minute went (LogCommand.ASKS_A_MINUTE at most) */
+	private final java.util.ArrayDeque<Long> logAsked = new java.util.ArrayDeque<>();
 
 	@Inject
 	private ChatMessageManager chat;
@@ -175,6 +198,9 @@ public class OutsidePlugin extends Plugin
 	// (quests and diaries, read again when what they depend on changes, or every 5 minutes; the slayer task's names
 	// looked up again when its varps change; 11/15/2026)
 	private JsonObject questsSeen, diariesSeen, slayerSeen;
+	/** the music cape's count as last read, and what it was read at (Progress.musicKey) */
+	private JsonArray musicSeen;
+	private long musicKey;
 	private long progressSig = Long.MIN_VALUE;
 	private int progressAt = -1;
 	private String slayerKey;
@@ -259,9 +285,11 @@ public class OutsidePlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		keepBankForPages();
 		panel = new OutsidePanel(panelHooks());
 		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
+		logCommandOn(config.logCommand());
 		shelf = new EncounterShelf(gson, this::getPluginDirectory);
 		encounters = new Encounters(client, clientThread, gson, encounterHost());
 		eventBus.register(encounters);
@@ -278,6 +306,47 @@ public class OutsidePlugin extends Plugin
 		}
 	}
 
+	/**
+	 * Set once Bank and Deathbank have been kept on for a player who already had a page (keepBankForPages).
+	 */
+	static final String BANK_KEPT = "bankKept";
+
+	/**
+	 * Bank and Deathbank started on until 12/04/2026, when they became off to begin with (Jace, before the Reddit post:
+	 * "we can leave it off by default so people arent concerned about privacy"). RuneLite keeps only a setting that
+	 * differs from its default, so anyone who had them on by the old default would lose their bank from their page
+	 * without noticing (Jace: "existing pages should stay as they are"). Once, on the first start after the change: on
+	 * a RuneLite profile that already has a page (a station key for any account, or one pasted), a switch never set is
+	 * set on, as it was; one they switched off stays off. A new install has no page yet, so it starts with both off.
+	 */
+	private void keepBankForPages()
+	{
+		if (configManager.getConfiguration(OutsideConfig.GROUP, BANK_KEPT) != null)
+		{
+			return;
+		}
+		String pasted = config.stationKey();
+		boolean hadPage = pasted != null && !pasted.trim().isEmpty();
+		for (RuneScapeProfile p : configManager.getRSProfiles())
+		{
+			if (configManager.getConfiguration(OutsideConfig.GROUP, p.getKey(), "stationKey") != null)
+			{
+				hadPage = true;
+			}
+		}
+		if (hadPage)
+		{
+			for (String k : new String[]{"bank", "deathbank"})
+			{
+				if (configManager.getConfiguration(OutsideConfig.GROUP, k) == null)
+				{
+					configManager.setConfiguration(OutsideConfig.GROUP, k, true);
+				}
+			}
+		}
+		configManager.setConfiguration(OutsideConfig.GROUP, BANK_KEPT, true);
+	}
+
 	@Override
 	protected void shutDown()
 	{
@@ -290,6 +359,7 @@ public class OutsidePlugin extends Plugin
 		{
 			panel.stop();
 		}
+		logCommandOn(false);
 		if (encounters != null)
 		{
 			// (stopped on the client's thread, as every game call here; packed on its own thread after)
@@ -350,6 +420,10 @@ public class OutsidePlugin extends Plugin
 			post(Kit.cleared(), null);
 			presence.unsent();
 			posted = false;
+		}
+		if (e.getKey().equals("logCommand"))
+		{
+			logCommandOn(config.logCommand());
 		}
 		if (e.getKey().equals("presence") && !config.presence())
 		{
@@ -676,6 +750,8 @@ public class OutsidePlugin extends Plugin
 	private final List<String> clogNew = new ArrayList<>();
 	/** kill counts and clue counts as the chat says them, kept per account (Counts; 11/16/2026) */
 	private final Counts counts = new Counts();
+	/** each group boss kill's share of the drop chance, for the page's dryness (BossShare; 12/04/2026) */
+	private final BossShare bossShare = new BossShare();
 
 	/** The item a chat line says was added to the collection log, or null. */
 	static String clogAdded(String line)
@@ -1142,6 +1218,9 @@ public class OutsidePlugin extends Plugin
 				m.put("bag", items(bag));
 			}
 			m.put("pouch", runePouch());
+			// (the bolt pouch, 12/03/2026, Jace: "add the bolt pouch as a clickable item in the inventory": its four slots as
+			// the game keeps them, always known, as the rune pouch's are)
+			m.put("bolts", boltPouch());
 			// (the seed box and the chugging barrel, 11/14/2026, Jace: "capture and show the contents inside of the seed
 			// box and chugging barrel too": each its slots as the game keeps them, known once the game has told RuneLite,
 			// as the looting bag is, and kept as they were till then)
@@ -1171,7 +1250,7 @@ public class OutsidePlugin extends Plugin
 		else
 		{
 			// (switched off: taken off the page, as quests and slayer are; the relay keeps each field as last sent)
-			for (String f : new String[]{"worn", "inv", "bag", "pouch", "seeds", "barrel"})
+			for (String f : new String[]{"worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel"})
 			{
 				m.put(f, new JsonArray());
 			}
@@ -1262,6 +1341,11 @@ public class OutsidePlugin extends Plugin
 			}
 			// (kill counts and clue counts, as the chat last said each; kept on this RuneLite's profile)
 			JsonObject c = counts.json();
+			// (the Group boss contribution switch off: the shares kept here, not sent)
+			if (c != null && !config.contribution())
+			{
+				c.remove("shares");
+			}
 			if (c != null)
 			{
 				m.put("counts", c);
@@ -1275,6 +1359,24 @@ public class OutsidePlugin extends Plugin
 			m.put("combat", JsonNull.INSTANCE);
 			m.put("clog", JsonNull.INSTANCE);
 			m.put("counts", JsonNull.INSTANCE);
+		}
+		// (12/03/2026, update 9: the music cape's count, for the page's music badge; counted again when a track unlocks)
+		if (config.music())
+		{
+			long k = Progress.musicKey(client);
+			if (k != musicKey || musicSeen == null)
+			{
+				musicKey = k;
+				musicSeen = Progress.readMusic(client);
+			}
+			if (musicSeen != null)
+			{
+				m.put("music", musicSeen);
+			}
+		}
+		else
+		{
+			m.put("music", JsonNull.INSTANCE);
 		}
 		if (config.slayer())
 		{
@@ -1340,6 +1442,31 @@ public class OutsidePlugin extends Plugin
 			qs[i] = client.getVarbitValue(amounts[i]);
 		}
 		return Kit.items(ids, qs);
+	}
+
+	/** The bolt pouch's list (the game's enum 336: a slot's number, 1 to 87, to the bolt it holds; no name in RuneLite's
+	 *  EnumID). Read from the game's files 12/03/2026: the pouch's own window looks each slot up in it (client script
+	 *  4047, called by its onLoad, 4040), so 58 is dragon bolts, 78 ruby dragon bolts (e), 82 the bolt rack. */
+	static final int BOLT_POUCH_ENUM = 336;
+
+	/** The bolt pouch's four slots, in their places (as the game keeps them, in varbits, its window's script reads them
+	 *  so): the first three its bolts, the fourth the extra ammo (InterfaceID.XbowsPouch's BOLT_4 under EXTRA_AMMO). */
+	private JsonElement boltPouch()
+	{
+		int[] types = {VarbitID.XBOWS_POUCH_SLOT1, VarbitID.XBOWS_POUCH_SLOT2, VarbitID.XBOWS_POUCH_SLOT3,
+			VarbitID.XBOWS_POUCH_SLOT4};
+		int[] amounts = {VarbitID.XBOWS_POUCH_NUM1, VarbitID.XBOWS_POUCH_NUM2, VarbitID.XBOWS_POUCH_NUM3,
+			VarbitID.XBOWS_POUCH_NUM4};
+		EnumComposition bolts = client.getEnum(BOLT_POUCH_ENUM);
+		int[] ids = new int[4];
+		int[] qs = new int[4];
+		for (int i = 0; i < 4; i++)
+		{
+			int type = client.getVarbitValue(types[i]);
+			ids[i] = type > 0 && bolts != null ? bolts.getIntValue(type) : -1;
+			qs[i] = client.getVarbitValue(amounts[i]);
+		}
+		return Kit.slots(ids, qs, 4);
 	}
 
 	/** Their own experience (the activity's skilling). */
@@ -1410,7 +1537,25 @@ public class OutsidePlugin extends Plugin
 					clogNew.add(added);
 				}
 			}
-			if (counts.take(Text.removeTags(e.getMessage())))
+			boolean countsChanged = counts.take(Text.removeTags(e.getMessage()));
+			// (a group boss's kill closed, its share counted; or Nex's MVP line, its bonus added to the kill just closed)
+			if (config.contribution())
+			{
+				BossShare.Kill k = bossShare.line(Text.removeTags(e.getMessage()), System.currentTimeMillis());
+				if (k != null)
+				{
+					if (k.pet < 0)
+					{
+						counts.shareMore(k.boss.name, k.share);
+					}
+					else
+					{
+						counts.shareKill(k.boss.name, k.share, k.pet);
+					}
+					countsChanged = true;
+				}
+			}
+			if (countsChanged)
 			{
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
 			}
@@ -2507,6 +2652,34 @@ public class OutsidePlugin extends Plugin
 					}
 				}, panel::encounterStatus);
 			}
+
+			@Override
+			public void discordOpened()
+			{
+				discordCall(false, null);
+			}
+
+			@Override
+			public void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses)
+			{
+				JsonObject o = new JsonObject();
+				if (webhook != null)
+				{
+					o.addProperty("url", webhook);
+				}
+				o.addProperty("all", all);
+				o.addProperty("best", best);
+				o.addProperty("slots", slots);
+				o.addProperty("kept", kept);
+				o.addProperty("glimpses", glimpses);
+				discordCall(false, o);
+			}
+
+			@Override
+			public void discordTest()
+			{
+				discordCall(true, new JsonObject());
+			}
 		};
 	}
 
@@ -2611,6 +2784,7 @@ public class OutsidePlugin extends Plugin
 		questsSeen = null;
 		slayerKey = null;
 		slayerSeen = null;
+		musicSeen = null;
 		Attach any = Attach.parse(stationKey(), gson), a = key();
 		// (a page under the name's old form: moved to the name as it is, once a session)
 		if (a != null && character != null && !a.getChannel().equalsIgnoreCase(character) && !movedThisSession)
@@ -2835,6 +3009,129 @@ public class OutsidePlugin extends Plugin
 
 	private static final String STALE = "You've gained experience since your page said ready: once you've stopped, press"
 		+ " Update my page again, then log out when this says ready.";
+
+	/** The chat's !outside answered (LogCommand), or not: RuneLite's chat commands, one a name. */
+	private void logCommandOn(boolean on)
+	{
+		if (on)
+		{
+			chatCommands.registerCommand(LogCommand.COMMAND, this::logCommand);
+		}
+		else
+		{
+			chatCommands.unregisterCommand(LogCommand.COMMAND);
+		}
+	}
+
+	/** A line "!outside ..." in the chat, anyone's (ours too): the relay asked for that page of the log of whoever typed
+	 *  it, and the answer written over the line in this chat (the client's thread). Nothing when sending's off; a
+	 *  name that can't be a page's, an answer that doesn't come, or one past the minute's asks leaves the line as typed. */
+	private void logCommand(ChatMessage m, String message)
+	{
+		LogCommand.Ask ask = LogCommand.parse(message);
+		if (ask == null || !config.send() || !config.logCommand())
+		{
+			return;
+		}
+		Player me = client.getLocalPlayer();
+		String who = m.getType() == ChatMessageType.PRIVATECHATOUT ? (me == null ? null : me.getName())
+			: m.getName() == null ? null : Text.sanitize(m.getName());
+		String channel = channelName(who);
+		if (channel == null)
+		{
+			return;
+		}
+		String url = LogCommand.url(HOME_RELAY, channel, ask);
+		long now = System.currentTimeMillis();
+		synchronized (logHeld)
+		{
+			Object[] held = logHeld.get(url);
+			if (held != null && now - (Long) held[0] < LogCommand.FRESH_MS)
+			{
+				// (after the line's own event, as an answer that comes from the relay is, so nothing writes over it)
+				JsonObject o = (JsonObject) held[1];
+				clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				return;
+			}
+			while (!logAsked.isEmpty() && now - logAsked.peekFirst() > 60_000L)
+			{
+				logAsked.pollFirst();
+			}
+			if (logAsked.size() >= LogCommand.ASKS_A_MINUTE)
+			{
+				return;
+			}
+			logAsked.addLast(now);
+		}
+		http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					// (a refusal is an answer too: its line, shown as it is)
+					String ct = res.header("content-type", "");
+					if (res.body() == null || ct == null || !ct.startsWith("application/json"))
+					{
+						return;
+					}
+					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+					if (o == null)
+					{
+						return;
+					}
+					synchronized (logHeld)
+					{
+						logHeld.put(url, new Object[]{System.currentTimeMillis(), o});
+					}
+					clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				}
+				catch (IOException | RuntimeException ignored)
+				{
+				}
+			}
+		});
+	}
+
+	/** The answer written over the line (the client's thread). */
+	private void logSay(ChatMessage m, JsonObject o, LogCommand.Ask ask, String channel)
+	{
+		String line = LogCommand.reply(o, ask, channel, this::logIcon, id -> itemManager.getItemComposition(id).getName(),
+			System.currentTimeMillis());
+		if (line == null || m.getMessageNode() == null)
+		{
+			return;
+		}
+		m.getMessageNode().setRuneLiteFormatMessage(line);
+		client.refreshChat();
+	}
+
+	/** An item's chat icon's index, as the game draws the item (18 by 16, as RuneProfile's !log has them): reserved the
+	 *  first time (the client's thread), its picture set at once and again once it's loaded. */
+	private int logIcon(int item)
+	{
+		Integer id = logIcons.get(item);
+		if (id == null)
+		{
+			int icon = chatIcons.reserveChatIcon();
+			logIcons.put(item, icon);
+			net.runelite.client.util.AsyncBufferedImage img = itemManager.getImage(item);
+			chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+			img.onLoaded(() ->
+			{
+				chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+				client.refreshChat();
+			});
+			id = icon;
+		}
+		return chatIcons.chatIconIndex(id);
+	}
 
 	/** Whether their page is proven theirs, into the side tab (docs/protocol.md "Proving a name"). */
 	private void readProof()
@@ -3841,6 +4138,59 @@ public class OutsidePlugin extends Plugin
 	}
 
 	/**
+	 * A hit on an NPC at a group boss's fight, anyone's: the kill's whole, and the player's own share of it (BossShare).
+	 * Nex's by her chamber; the Hueycoatl's and the Nightmare's by the NPC, the Nightmare's adds only while she's about;
+	 * the players about with it, for the Nightmare's team.
+	 */
+	private void shareHit(HitsplatApplied e)
+	{
+		if (!config.contribution() || !(e.getActor() instanceof NPC))
+		{
+			return;
+		}
+		// (where they are on the map: an instance's template, as the presence reads it; sburb's mass Nex, 12/04/2026, is an
+		// instance, and its raw location's region isn't 11601, so no hit was counted)
+		WorldPoint at = here();
+		if (at == null)
+		{
+			return;
+		}
+		// (a heal isn't damage: Nex's blood siphon heals her)
+		if (e.getHitsplat().getHitsplatType() == net.runelite.api.HitsplatID.HEAL)
+		{
+			return;
+		}
+		// (the game colours some names: the Nightmare's totems are "<col=00ffff>Totem</col>", seen in the local world)
+		String npc = e.getActor().getName() == null ? null : Text.removeTags(e.getActor().getName());
+		boolean nightmare = false;
+		if (npc != null && BossShare.NIGHTMARE.npcs.contains(npc))
+		{
+			for (NPC n : client.getTopLevelWorldView().npcs())
+			{
+				if (n.getName() != null && "The Nightmare".equals(Text.removeTags(n.getName())))
+				{
+					nightmare = true;
+					break;
+				}
+			}
+		}
+		BossShare.Boss b = BossShare.forHit(npc, at.getRegionID(), nightmare);
+		if (b == null)
+		{
+			return;
+		}
+		int players = b.team ? (int) client.getTopLevelWorldView().players().stream().count() : 1;
+		bossShare.hit(b, e.getHitsplat().getAmount(), e.getHitsplat().isMine(), npc, players, System.currentTimeMillis());
+	}
+
+	/** A hitsplat, anyone's: to each part that reads them (a group boss's kill's share, shareHit). */
+	@Subscribe
+	public void onHitsplatApplied(HitsplatApplied e)
+	{
+		shareHit(e);
+	}
+
+	/**
 	 * Where the player is, an instance's as its template lies on the map (11/09/2026: instances are allowed, placed
 	 * where they're opened), as RuneLite's own Discord plugin reads it; outside one, where they are; on a boat, where the
 	 * boat is at sea (onMainWorld, 11/10/2026). Null before there's a player, or for a moment while a boat's being set up.
@@ -4096,6 +4446,28 @@ public class OutsidePlugin extends Plugin
 			}
 
 			@Override
+			public boolean glimpse(String kind, int level)
+			{
+				if (!config.glimpses())
+				{
+					return false;
+				}
+				switch (kind)
+				{
+					case Encounters.GLIMPSE_PET:
+						return config.glimpsePets();
+					case Encounters.GLIMPSE_LEVEL:
+						return config.glimpseLevel() > 0 && level >= config.glimpseLevel();
+					case Encounters.GLIMPSE_SLOT:
+						return config.glimpseSlots();
+					case Encounters.GLIMPSE_TASK:
+						return config.glimpseTasks();
+					default:
+						return false;
+				}
+			}
+
+			@Override
 			public void ended(String packed, EncounterScene.Taken taken, String reason, boolean byItself)
 			{
 				if (taken != null)
@@ -4294,6 +4666,8 @@ public class OutsidePlugin extends Plugin
 					Map<String, boolean[]> fights = new HashMap<>();
 					Map<String, double[]> times = new HashMap<>();
 					Map<String, String> foes = new HashMap<>();
+					// (12/03/2026: what the page keeps by itself, a boss's best and the log slots a fight filled)
+					Map<String, List<String>> slots = new HashMap<>();
 					int kept = 0;
 					for (JsonElement f : o.getAsJsonArray("fights"))
 					{
@@ -4303,7 +4677,20 @@ public class OutsidePlugin extends Plugin
 							String id = fo.get("id").getAsString();
 							boolean k = fo.has("kept") && fo.get("kept").getAsBoolean();
 							kept += k ? 1 : 0;
-							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured)});
+							boolean best = fo.has("best") && fo.get("best").isJsonPrimitive() && fo.get("best").getAsBoolean();
+							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured), best});
+							if (fo.has("slots") && fo.get("slots").isJsonArray())
+							{
+								List<String> filled = new ArrayList<>();
+								for (JsonElement n : fo.getAsJsonArray("slots"))
+								{
+									if (n.isJsonPrimitive() && filled.size() < 20)
+									{
+										filled.add(n.getAsString());
+									}
+								}
+								slots.put(id, filled);
+							}
 							if (fo.has("at") && fo.has("ticks") && fo.get("at").isJsonPrimitive() && fo.get("ticks").isJsonPrimitive())
 							{
 								times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
@@ -4315,11 +4702,87 @@ public class OutsidePlugin extends Plugin
 						}
 					}
 					panel.fightsState(true, first, kept, most);
-					shelf.reconcile(a.getChannel(), fights, times, foes, OutsidePlugin.this::listEncounters);
+					shelf.reconcile(a.getChannel(), fights, times, foes, slots, OutsidePlugin.this::listEncounters);
 				}
 				catch (IOException | RuntimeException ex)
 				{
 					panel.encounterStatus("the relay's answer couldn't be read");
+				}
+			}
+		});
+	}
+
+	/**
+	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
+	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
+	 * null: GET), changed (POST {url?, all, best, slots, kept}) or tested ({@code test}: POST &test=1). Each only on the
+	 * player's press in the Encounters tab; the webhook is sent once, to the relay, and never kept in RuneLite's settings.
+	 */
+	private void discordCall(boolean test, JsonObject body)
+	{
+		Attach a = key();
+		if (panel == null)
+		{
+			return;
+		}
+		if (a == null)
+		{
+			panel.discordState(null, false, false, false, false, false, null, 0, "make your Outside page first");
+			return;
+		}
+		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
+		if (body != null)
+		{
+			rb.post(RequestBody.create(JSON, body.toString()));
+		}
+		http.newCall(rb.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				panel.discordState(null, false, false, false, false, false, null, 0, "the relay's out of reach: try again in a bit");
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+						// (said by its code)
+					}
+					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
+					if (test)
+					{
+						panel.discordState(null, false, false, false, false, false, null, 0, res.code() == 200 ? "sent: look in your Discord channel"
+							: "the test didn't go: " + (error != null ? error : "the relay said " + res.code()));
+						return;
+					}
+					if (res.code() == 200 && o != null && o.has("discord") && o.get("discord").isJsonObject())
+					{
+						JsonObject d = o.getAsJsonObject("discord");
+						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
+						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
+						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
+							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
+								: body.has("url") ? "saved: send a test to see it" : null);
+						return;
+					}
+					panel.discordState(null, false, false, false, false, false, null, 0,
+						res.code() == 403 ? "the relay didn't take your page's key"
+							: res.code() == 404 && error != null && error.contains("fights aren't on") ? "Outside.wiki isn't taking encounters yet"
+							: error != null ? error : "the relay said " + res.code());
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					panel.discordState(null, false, false, false, false, false, null, 0, "the relay's answer couldn't be read");
 				}
 			}
 		});

@@ -321,6 +321,137 @@ public class EncounterQueueTest
 	}
 
 	@Test
+	public void recentCountsATripOnce() throws Exception
+	{
+		// (12/04/2026: a Nex trip of 25 kills, then one death, then a trip of 4, filled the 30 listed and showed three
+		// cards, the older trips on the page only "older in the folder". Recent counts cards, a trip one, so a long trip
+		// leaves room for the rest; and a trip is listed whole)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		long at = 1764800000000L;
+		int n = 0;
+		// (oldest first: 40 trips of 3, then one of 25 newest)
+		for (int t = 0; t < 40; t++)
+		{
+			for (int k = 1; k <= 3; k++)
+			{
+				tripRecording(enc, String.format("20261201-%06d-Nex.jsonl.gz", n++), "trip-" + t, k, at + n * 60_000L);
+			}
+		}
+		for (int k = 1; k <= 25; k++)
+		{
+			tripRecording(enc, String.format("20261201-%06d-Nex.jsonl.gz", n++), "trip-long", k, at + n * 60_000L);
+		}
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		List<Integer> more = new java.util.ArrayList<>();
+		List<EncounterShelf.Row> rows = await(c -> shelf.list(Collections.emptySet(), (r, m) -> { more.add(m); c.accept(r); }, p -> c.accept(null)));
+		List<EncounterShelf.Row> recent = new java.util.ArrayList<>();
+		rows.stream().filter(r -> r.recent).forEach(recent::add);
+		assertEquals(EncounterShelf.LISTED, OutsidePanel.viewCount(OutsidePanel.VIEW_RECENT, recent));
+		assertEquals(25, recent.stream().filter(r -> "trip-long".equals(r.trip)).count());
+		// (the long trip and 29 trips of 3, each whole)
+		assertEquals(25 + 29 * 3, recent.size());
+		java.util.Map<String, Long> perTrip = new java.util.HashMap<>();
+		recent.forEach(r -> perTrip.merge(r.trip, 1L, Long::sum));
+		assertTrue(perTrip.toString(), perTrip.entrySet().stream().allMatch(e -> e.getKey().equals("trip-long") ? e.getValue() == 25 : e.getValue() == 3));
+		assertEquals(Integer.valueOf(n - recent.size()), more.get(0));
+	}
+
+	/** a recording of a trip, already summarized with its trip */
+	private static void tripRecording(Path enc, String name, String trip, int no, long at) throws IOException
+	{
+		recording(enc, name, "sburb", at);
+		Path idx = enc.resolve(EncounterFiles.INDEX);
+		JsonObject all = new Gson().fromJson(new String(Files.readAllBytes(idx), StandardCharsets.UTF_8), JsonObject.class);
+		JsonObject e = all.getAsJsonObject(name);
+		e.addProperty("who", "Nex");
+		e.addProperty("killed", true);
+		e.addProperty("tripRead", true);
+		e.addProperty("trip", trip);
+		e.addProperty("tripNo", no);
+		Files.write(idx, new Gson().toJson(all).getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void thePageKeepsBestsAndLogSlotsByThemselves() throws Exception
+	{
+		// (12/03/2026, the side tab's views: a boss's best and a fight that filled a collection log slot are kept by the
+		// page itself, so the tab lists them however old, spares their files, and shows one with no recording here)
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		recording(enc, "20261101-100000-Vorkath.jsonl.gz", "sburb", 1761991200000L);
+		recording(enc, "20261102-100000-Nex.jsonl.gz", "sburb", 1762077600000L);
+		for (int i = 0; i < EncounterShelf.LISTED + 1; i++)
+		{
+			recording(enc, String.format("20261120-10%02d00-Giant_Mole.jsonl.gz", i), "sburb", 1763632800000L + i * 60_000L);
+		}
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("vorkathBestIdXXXXXXXXX", new boolean[]{true, false, false, true});
+		fights.put("nexSlotIdXXXXXXXXXXXXX", new boolean[]{true, false, false, false});
+		fights.put("pageOnlyBestIdXXXXXXXX", new boolean[]{false, false, false, true});
+		fights.put("plainOldFightIdXXXXXXX", new boolean[]{true, false, false, false});
+		Map<String, double[]> times = new HashMap<>();
+		times.put("vorkathBestIdXXXXXXXXX", new double[]{1761991200000.0, 40});
+		times.put("nexSlotIdXXXXXXXXXXXXX", new double[]{1762077600000.0, 40});
+		times.put("pageOnlyBestIdXXXXXXXX", new double[]{1700000000000.0, 90});
+		Map<String, String> foes = new HashMap<>();
+		foes.put("pageOnlyBestIdXXXXXXXX", "Zulrah");
+		Map<String, List<String>> slots = new HashMap<>();
+		slots.put("nexSlotIdXXXXXXXXXXXXX", java.util.Arrays.asList("Nihil horn", "Torva full helm (damaged)"));
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, foes, slots, done));
+		List<EncounterShelf.Row> rows = await(c -> shelf.list(Collections.emptySet(), (r, more) -> c.accept(r), p -> c.accept(null)));
+		EncounterShelf.Row vork = rows.stream().filter(r -> r.file.contains("Vorkath")).findFirst().orElse(null);
+		EncounterShelf.Row nex = rows.stream().filter(r -> r.file.contains("Nex")).findFirst().orElse(null);
+		EncounterShelf.Row zul = rows.stream().filter(r -> r.pageOnly).findFirst().orElse(null);
+		assertTrue(vork.best && !vork.recent && vork.stays() && !vork.kept);
+		assertEquals(java.util.Arrays.asList("Nihil horn", "Torva full helm (damaged)"), nex.slots);
+		assertTrue(!nex.recent && nex.stays() && !nex.best);
+		assertEquals(EncounterShelf.PAGE + "pageOnlyBestIdXXXXXXXX", zul.file);
+		assertTrue(zul.best && !zul.recent);
+		assertEquals("Zulrah", zul.who);
+		// (the newest LISTED are Recent, whatever they are; the oldest mole, past them and kept by nothing, isn't listed)
+		assertEquals(EncounterShelf.LISTED, rows.stream().filter(r -> r.recent).count());
+		assertFalse(rows.stream().anyMatch(r -> r.file.equals("20261120-100000-Giant_Mole.jsonl.gz")));
+		// (the folder's cap: the oldest go, never a best's or a log slot's)
+		await(shelf, done -> shelf.packed("20261120-103000-Giant_Mole.jsonl.gz", 6, Collections.emptySet(), done));
+		assertTrue(Files.exists(enc.resolve("20261101-100000-Vorkath.jsonl.gz")));
+		assertTrue(Files.exists(enc.resolve("20261102-100000-Nex.jsonl.gz")));
+		assertFalse(Files.exists(enc.resolve("20261120-100000-Giant_Mole.jsonl.gz")));
+		// (beaten, and the slots' fight's marks gone: the page no longer keeps them by themselves)
+		fights.put("vorkathBestIdXXXXXXXXX", new boolean[]{true, false, false, false});
+		slots.clear();
+		await(shelf, done -> shelf.reconcile("sburb", fights, times, foes, slots, done));
+		JsonObject v = await(c -> shelf.entryOf("20261101-100000-Vorkath.jsonl.gz", c));
+		JsonObject n = await(c -> shelf.entryOf("20261102-100000-Nex.jsonl.gz", c));
+		assertFalse(v.toString(), v.has("best"));
+		assertFalse(n.toString(), n.has("slots"));
+		assertEquals("vorkathBestIdXXXXXXXXX", v.get("fight").getAsString());
+	}
+
+	@Test
+	public void theTabsViews()
+	{
+		// (12/03/2026: the side tab's list, one view at a time, each with how many it holds; a trip one in Recent)
+		List<String> views = OutsidePanel.fightViews();
+		assertEquals(java.util.Arrays.asList(OutsidePanel.VIEW_RECENT, OutsidePanel.VIEW_KEPT, OutsidePanel.VIEW_BEST), views.subList(0, 3));
+		assertEquals(OutsidePanel.VIEW_LOG, views.get(3));
+		List<EncounterShelf.Row> rows = new ArrayList<>();
+		for (int i = 0; i < 4; i++)
+		{
+			EncounterShelf.Row r = new EncounterShelf.Row("f" + i, "Vorkath", java.time.LocalDateTime.now(), 90, false, true, null, null, null, null);
+			r.trip = i < 3 ? "tripIdXXXXXX" : null;
+			rows.add(r);
+		}
+		assertEquals(2, OutsidePanel.viewCount(OutsidePanel.VIEW_RECENT, rows));
+		assertEquals(4, OutsidePanel.viewCount(OutsidePanel.VIEW_BEST, rows));
+		rows.get(1).trip = "otherTripXXX";
+		assertEquals(3, OutsidePanel.viewCount(OutsidePanel.VIEW_RECENT, rows)); // (a trip of one is a row of its own)
+		assertTrue(OutsidePanel.emptyView(OutsidePanel.VIEW_BEST).contains("quickest"));
+		assertTrue(OutsidePanel.emptyView(OutsidePanel.VIEW_LOG).contains("New addition notification"));
+	}
+
+	@Test
 	public void theFoldersCapSparesWhatsKeptOnThePage() throws Exception
 	{
 		// (11/30/2026: the cap had taken Jace's kept raid; the oldest go, never one kept for good or featured)
