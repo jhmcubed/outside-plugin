@@ -4077,8 +4077,10 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		Player me = client.getLocalPlayer();
-		if (me == null || me.getWorldLocation() == null)
+		// (where they are on the map: an instance's template, as the presence reads it; sburb's mass Nex, 12/04/2026, is an
+		// instance, and its raw location's region isn't 11601, so no hit was counted)
+		WorldPoint at = here();
+		if (at == null)
 		{
 			return;
 		}
@@ -4101,7 +4103,7 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 		}
-		BossShare.Boss b = BossShare.forHit(npc, me.getWorldLocation().getRegionID(), nightmare);
+		BossShare.Boss b = BossShare.forHit(npc, at.getRegionID(), nightmare);
 		if (b == null)
 		{
 			return;
