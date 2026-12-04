@@ -188,7 +188,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "bank",
 		name = "Bank",
-		description = "On (to begin with): your whole bank (every item, how many, and its tabs) goes to your Outside"
+		description = "Off (to begin with). On, your whole bank (every item, how many, and its tabs) goes to your Outside"
 			+ " page with your next update after you use it (Update my page, the one after you log in, or the hourly one), where anyone can see it",
 		warning = "On, your whole bank (every item and how many) goes to the Outside relay, a server not controlled"
 			+ " or verified by the RuneLite developers, with your next update after you use your bank, and your Outside page shows it to"
@@ -198,13 +198,13 @@ public interface OutsideConfig extends Config
 	)
 	default boolean bank()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
 		keyName = "deathbank",
 		name = "Deathbank",
-		description = "On (to begin with): when a death makes a deathbank (the Item Retrieval Service's, as at"
+		description = "Off (to begin with). On, when a death makes a deathbank (the Item Retrieval Service's, as at"
 			+ " Hespori, Zulrah or Vorkath), what it took and which one it is go to your Outside page, where anyone"
 			+ " can see them, with your next update (and again as its window shows it after you look in it). Emptied, it comes off your page",
 		warning = "On, each time a death makes a deathbank or you look in one, what's in it (every item and how many) and which boss or place"
@@ -215,7 +215,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean deathbank()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
