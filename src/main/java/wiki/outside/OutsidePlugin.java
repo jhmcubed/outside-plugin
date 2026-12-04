@@ -69,6 +69,7 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfile;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
@@ -284,6 +285,7 @@ public class OutsidePlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		keepBankForPages();
 		panel = new OutsidePanel(panelHooks());
 		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
@@ -302,6 +304,47 @@ public class OutsidePlugin extends Plugin
 			readMotions();
 			readProof();
 		}
+	}
+
+	/**
+	 * Set once Bank and Deathbank have been kept on for a player who already had a page (keepBankForPages).
+	 */
+	static final String BANK_KEPT = "bankKept";
+
+	/**
+	 * Bank and Deathbank started on until 12/04/2026, when they became off to begin with (Jace, before the Reddit post:
+	 * "we can leave it off by default so people arent concerned about privacy"). RuneLite keeps only a setting that
+	 * differs from its default, so anyone who had them on by the old default would lose their bank from their page
+	 * without noticing (Jace: "existing pages should stay as they are"). Once, on the first start after the change: on
+	 * a RuneLite profile that already has a page (a station key for any account, or one pasted), a switch never set is
+	 * set on, as it was; one they switched off stays off. A new install has no page yet, so it starts with both off.
+	 */
+	private void keepBankForPages()
+	{
+		if (configManager.getConfiguration(OutsideConfig.GROUP, BANK_KEPT) != null)
+		{
+			return;
+		}
+		String pasted = config.stationKey();
+		boolean hadPage = pasted != null && !pasted.trim().isEmpty();
+		for (RuneScapeProfile p : configManager.getRSProfiles())
+		{
+			if (configManager.getConfiguration(OutsideConfig.GROUP, p.getKey(), "stationKey") != null)
+			{
+				hadPage = true;
+			}
+		}
+		if (hadPage)
+		{
+			for (String k : new String[]{"bank", "deathbank"})
+			{
+				if (configManager.getConfiguration(OutsideConfig.GROUP, k) == null)
+				{
+					configManager.setConfiguration(OutsideConfig.GROUP, k, true);
+				}
+			}
+		}
+		configManager.setConfiguration(OutsideConfig.GROUP, BANK_KEPT, true);
 	}
 
 	@Override
