@@ -31,7 +31,10 @@ public interface OutsideConfig extends Config
 		keyName = "stationKey",
 		name = "Station key",
 		description = "Your page's key (it starts outstation1:): made for you by \"Make my Outside page\" in the Outside"
-			+ " side tab and kept with your account, so this stays blank. Paste one here only if you were given one.",
+			+ " side tab and kept with your account, so this stays blank. Paste one here only if you were given one."
+			+ " To copy it, use the side tab's Copy my station key: this box won't let it be copied.",
+		// (secret: RuneLite draws it as a password box, which Java won't copy out of; 12/04/2026, Jace, his key lost to that:
+		// "keep it secret, add the description wording to update 9", so the words point at the side tab's button)
 		secret = true,
 		position = 0,
 		section = advancedSection
