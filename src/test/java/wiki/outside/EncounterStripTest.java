@@ -107,6 +107,40 @@ public class EncounterStripTest
 	}
 
 	@Test
+	public void aMinionsDeathOnTheWayOutIsntTheBosssKill()
+	{
+		// (12/05/2026: a Blood Reaver struck down on the way out of ghillie's Nex trip made the walk out a third kill)
+		String fight = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"LABEL\",\"recorder\":\"outside\"}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":11280,\"name\":\"Nex\"}}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":11293,\"name\":\"Blood Reaver\"}}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":1,\"id\":11280},\"type\":16,\"amount\":50}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":2,\"id\":11293},\"type\":16,\"amount\":20}\n"
+			+ "{\"t\":3,\"c\":4,\"e\":\"death\",\"who\":{\"k\":\"npc\",\"i\":2,\"id\":11293}}\n"
+			+ "{\"t\":4,\"c\":5,\"e\":\"end\",\"reason\":\"left\",\"ticks\":4}\n";
+		EncounterStrip.Summary out = EncounterStrip.summary(fight.replace("LABEL", "Nex"));
+		assertTrue(String.valueOf(out.foe).contains("Blood Reaver"));
+		assertFalse(out.killed);
+		// (a label naming none of the foes, a place's: any foe's death is still the kill)
+		assertTrue(EncounterStrip.summary(fight.replace("LABEL", "Somewhere")).killed);
+	}
+
+	@Test
+	public void struckIsThePlayersOwnHitOnTheBoss()
+	{
+		// (12/05/2026: others' hits on a respawned Nex as ghillie left, hitsplat 17, aren't his: the way out)
+		String fight = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Nex\",\"recorder\":\"outside\"}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":11280,\"name\":\"Nex\"}}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":11293,\"name\":\"Blood Reaver\"}}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":1,\"id\":11280},\"type\":NEX,\"amount\":32}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":2,\"id\":11293},\"type\":16,\"amount\":20}\n"
+			+ "{\"t\":4,\"c\":5,\"e\":\"end\",\"reason\":\"left\",\"ticks\":4}\n";
+		assertFalse(EncounterStrip.summary(fight.replace("NEX", "17")).struck);
+		assertTrue(EncounterStrip.summary(fight.replace("NEX", "16")).struck);
+		// (a miss is an attack too)
+		assertTrue(EncounterStrip.summary(fight.replace("NEX", "12")).struck);
+	}
+
+	@Test
 	public void namesFoesAsStripJsDoes()
 	{
 		Map<Object, Double> dealt = new LinkedHashMap<>();

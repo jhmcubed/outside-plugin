@@ -1619,12 +1619,18 @@ public class OutsidePanel extends PluginPanel
 			// (each named for its place in the trip: kill 1, kill 2, and the way out, which isn't a fight of its own and
 			// is kept, shown and taken down with the trip; 12/05/2026, ghillie: the walk out "reads like a third fight")
 			int n = 0;
+			String killFoe = null;
+			for (EncounterShelf.Row r : all)
+			{
+				killFoe = killFoe == null && r.killed && r.who != null ? r.who.split(", | and ")[0] : killFoe;
+			}
 			for (EncounterShelf.Row r : all)
 			{
 				box.add(Box.createVerticalStrut(4));
 				boolean out = !visits && wayOut(r);
-				String leg = visits ? null : out ? "the way out" : r.killed ? "kill " + ++n : r.died ? "fell" : null;
-				JPanel one = fightRow(r, year, leg, out);
+				String leg = visits ? null : out ? "the way out" : r.killed ? "kill " + ++n : r.died ? "fell"
+					: r.tripEnd != null ? "left mid-fight" : null;
+				JPanel one = fightRow(r, year, leg == null || killFoe == null ? null : killFoe, leg, out);
 				one.setBackground(ColorScheme.DARK_GRAY_COLOR);
 				box.add(one);
 			}
@@ -1636,20 +1642,27 @@ public class OutsidePanel extends PluginPanel
 	private static final java.time.format.DateTimeFormatter FIGHT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm");
 	private static final java.time.format.DateTimeFormatter FIGHT_YEAR = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy");
 
-	/** A trip's recording after its last kill that ended it without one: the walk or teleport out, no fight. */
+	/**
+	 * A trip's recording that ended it without a kill and without the player's own hit on its boss: the walk or teleport
+	 * out, no fight. One that struck it and left is the trip's "left mid-fight" (12/05/2026, ghillie: "what if i attack
+	 * and then leave"; others' hits on a respawned Nex as he left aren't his).
+	 */
 	static boolean wayOut(EncounterShelf.Row r)
 	{
-		return r.tripEnd != null && !r.killed && !r.died && !"died".equals(r.tripEnd) && !"killed".equals(r.tripEnd)
+		return r.tripEnd != null && !r.killed && !r.struck && !r.died && !"died".equals(r.tripEnd) && !"killed".equals(r.tripEnd)
 			&& !"looted".equals(r.tripEnd);
 	}
 
 	private JPanel fightRow(EncounterShelf.Row r, int year)
 	{
-		return fightRow(r, year, null, false);
+		return fightRow(r, year, null, null, false);
 	}
 
-	/** One recording's card; in an opened trip, {@code leg} names its place there, and the way out has no controls of its own. */
-	private JPanel fightRow(EncounterShelf.Row r, int year, String leg, boolean out)
+	/**
+	 * One recording's card; in an opened trip, {@code name} is the trip's (its first kill's foe: the way out may have
+	 * struck something else, or been struck), {@code leg} its place there, and the way out has no controls of its own.
+	 */
+	private JPanel fightRow(EncounterShelf.Row r, int year, String name, String leg, boolean out)
 	{
 		JPanel box = new JPanel();
 		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
@@ -1658,7 +1671,7 @@ public class OutsidePanel extends PluginPanel
 		// who, and its ✕
 		JPanel top = new JPanel(new BorderLayout(4, 0));
 		top.setOpaque(false);
-		JLabel who = new JLabel("<html><div style='width:140px'>" + esc(r.who == null ? "a fight" : r.who)
+		JLabel who = new JLabel("<html><div style='width:140px'>" + esc(name != null ? name : r.who == null ? "a fight" : r.who)
 			+ (leg == null ? "" : " <font color='#9a9a9a'>\u00b7 " + esc(leg) + "</font>") + "</div></html>");
 		if (out)
 		{

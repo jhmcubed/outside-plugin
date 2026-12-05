@@ -56,6 +56,10 @@ final class EncounterStrip
 		}
 	}
 
+	/** RuneLite's HitsplatID for the player's own hitsplats: a block (a miss) and damage, of every colour and max hit */
+	static final java.util.Set<Integer> MINE = new java.util.HashSet<>(java.util.Arrays.asList(12, 16, 18, 20, 22, 24, 43, 44,
+		45, 46, 47, 53, 55));
+
 	/** The fight's facts for its row and its card (strip.js's summary(); `killed` is this plugin's, below). */
 	static final class Summary
 	{
@@ -71,6 +75,12 @@ final class EncounterStrip
 		final List<Object> hits = new ArrayList<>();
 		/** (not strip.js's) whether a foe it names died in it: an npc_gone with dead true, or a death line, for one of them */
 		boolean killed;
+		/**
+		 * (not strip.js's) whether the player's own hit (a hitsplat of theirs, a miss too) landed on its boss: the foe its
+		 * label names, or any foe when the label names none. A trip's last recording without it is the way out
+		 * (12/05/2026: the others' hits on a respawned Nex as ghillie left had read as his)
+		 */
+		boolean struck;
 		/** (not strip.js's) the header's player, where this plugin wrote one */
 		String player;
 		/** (not strip.js's) the part before, for a part past the length limit (round three) */
@@ -493,6 +503,8 @@ final class EncounterStrip
 		private final Summary s = new Summary();
 		private final Map<Object, Object> npcs = new LinkedHashMap<>();
 		private final Map<Object, Double> dealtTo = new LinkedHashMap<>();
+		/** the npcs (by id) the player's own hitsplats landed on */
+		private final java.util.Set<Object> mineIds = new java.util.HashSet<>();
 		// (this plugin's own: the NPCs that died in it, by id)
 		private final Set<Object> deadIds = new LinkedHashSet<>();
 		// (update 10: the kill times its chat lines give)
@@ -586,6 +598,11 @@ final class EncounterStrip
 				else if ("npc".equals(k))
 				{
 					firstHit.putIfAbsent(key(Js.get(who, "id")), Js.toInt32(Js.get(o, "t")));
+					Object type = Js.get(o, "type");
+					if (type instanceof Double && MINE.contains((int) (double) (Double) type))
+					{
+						mineIds.add(key(Js.get(who, "id")));
+					}
 				}
 				if ("npc".equals(k) && Js.toNumber(amount) > 0)
 				{
@@ -664,9 +681,42 @@ final class EncounterStrip
 				s.kc = lastCount;
 			}
 			List<Object> foeNames = foeList(byName);
+			// (where the recording's label names one of its foes, only that one's death is the kill: a Blood Reaver struck down
+			// on the way out of a Nex trip isn't a third Nex; 12/05/2026, ghillie's retest of 7b757e3. A label naming none of
+			// them, a raid's or a place's, leaves any foe's death a kill, as before)
+			Object boss = null;
 			for (Object n : foeNames)
 			{
-				s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
+				if (Js.truthy(s.label) && Js.toStr(n).equalsIgnoreCase(Js.toStr(s.label).trim()))
+				{
+					boss = n;
+				}
+			}
+			for (Object n : foeNames)
+			{
+				if (boss == null || boss.equals(n))
+				{
+					s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
+				}
+			}
+			// (struck: its boss as the label names it among every npc hit, a miss on it too, else any)
+			String hitBoss = null;
+			java.util.Set<Object> hitIds = new java.util.HashSet<>(dealtTo.keySet());
+			hitIds.addAll(mineIds);
+			for (Object id : hitIds)
+			{
+				Object d = npcs.get(id);
+				Object n = Js.truthy(d) ? Js.get(d, "name") : null;
+				if (n != null && Js.truthy(s.label) && Js.toStr(n).equalsIgnoreCase(Js.toStr(s.label).trim()))
+				{
+					hitBoss = Js.toStr(n);
+				}
+			}
+			for (Object id : mineIds)
+			{
+				Object d = npcs.get(id);
+				Object n = Js.truthy(d) ? Js.get(d, "name") : null;
+				s.struck |= hitBoss == null || n != null && hitBoss.equals(Js.toStr(n));
 			}
 			// (a recording that ended with the kill is one, its boss's death seen or not: the game doesn't always send
 			// Nex's; 12/05/2026, ghillie's trip of two kills shown as one)
