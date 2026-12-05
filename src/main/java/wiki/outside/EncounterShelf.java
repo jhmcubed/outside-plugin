@@ -61,6 +61,8 @@ final class EncounterShelf
 		 *  with it (null: it didn't) */
 		String trip, tripEnd;
 		int tripNo;
+		/** (12/05/2026) the player's own hit landed on its boss (EncounterStrip's struck): a trip's end without it is the way out */
+		boolean struck;
 		/** (11/30/2026) on the page only, its recording no longer on this computer (file: PAGE + its id) */
 		boolean pageOnly;
 		/** (12/03/2026, the side tab's views: Jace, "yes, please proceed") the page keeps it by itself, as its list says:
@@ -281,7 +283,10 @@ final class EncounterShelf
 		JsonObject e = entry(f.getFileName());
 		long size = f.size();
 		// (an entry summarized before update 8 read no trips: "tripRead" says it has; 11/28/2026)
-		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who") && e.has("tripRead"))
+		if (e != null && e.has("size") && e.get("size").getAsLong() == size && e.has("who") && e.has("tripRead")
+			// (a trip's recording summarized before only its boss's death counted read again, once: the way out of a Nex
+			// trip, a Blood Reaver dying in the corridor, had been a third kill; 12/05/2026)
+			&& (e.has("bossRead") || !e.has("tripNo")))
 		{
 			return e;
 		}
@@ -307,7 +312,9 @@ final class EncounterShelf
 		n.addProperty("ticks", (int) s.ticks);
 		n.addProperty("died", s.diedIn());
 		n.addProperty("killed", s.killed);
+		n.addProperty("struck", s.struck);
 		n.addProperty("tripRead", true);
+		n.addProperty("bossRead", true);
 		n.remove("trip");
 		n.remove("tripNo");
 		n.remove("tripEnd");
@@ -532,6 +539,7 @@ final class EncounterShelf
 		r.trip = str(e, "trip");
 		r.tripNo = e.has("tripNo") ? e.get("tripNo").getAsInt() : 0;
 		r.tripEnd = str(e, "tripEnd");
+		r.struck = bool(e, "struck");
 		r.glimpse = str(e, "glimpse");
 		return r;
 	}
@@ -551,6 +559,7 @@ final class EncounterShelf
 		n.trip = r.trip;
 		n.tripNo = r.tripNo;
 		n.tripEnd = r.tripEnd;
+		n.struck = r.struck;
 		return n;
 	}
 
