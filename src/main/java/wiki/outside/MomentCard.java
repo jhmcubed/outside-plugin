@@ -673,6 +673,7 @@ final class MomentCard
 		}
 		int frame = meta.has("frame") ? meta.get("frame").getAsInt() : 0;
 		g.setFont(f.small16);
+		boolean owned = meta.has("owners") && meta.get("owners").getAsBoolean();
 		Map<String, Integer> stacked = new HashMap<>();
 		for (JsonElement e : meta.getAsJsonArray("labels"))
 		{
@@ -681,7 +682,13 @@ final class MomentCard
 				JsonObject l = e.getAsJsonObject();
 				// (turning, small, only the names worth a colour and the marked ones (the new log slots): the plain white ones
 				// crowd it)
-				if (s < 1 && "#ffffff".equalsIgnoreCase(l.get("color").getAsString()) && !marked(d, l.get("text").getAsString()))
+				boolean mine = l.has("own") && l.get("own").getAsBoolean();
+				// (a moment that knows whose each item is: only the player's own, never other players' drops, 12/05/2026)
+				if (owned && !mine && !marked(d, l.get("text").getAsString()))
+				{
+					continue;
+				}
+				if (s < 1 && !owned && "#ffffff".equalsIgnoreCase(l.get("color").getAsString()) && !marked(d, l.get("text").getAsString()))
 				{
 					continue;
 				}
