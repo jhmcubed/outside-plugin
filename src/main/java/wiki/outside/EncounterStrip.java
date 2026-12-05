@@ -668,6 +668,9 @@ final class EncounterStrip
 			{
 				s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
 			}
+			// (a recording that ended with the kill is one, its boss's death seen or not: the game doesn't always send
+			// Nex's; 12/05/2026, ghillie's trip of two kills shown as one)
+			s.killed |= "killed".equals(s.end);
 			s.times = times.forUpload();
 			// (update 10, the kill-time fallback: a lone boss killed, the game's chat giving no time and no chapters, as the
 			// Giant Mole, the King Black Dragon or a God Wars general: its time from the first hit on it to its death,
