@@ -147,7 +147,7 @@ public class OutsidePanel extends PluginPanel
 		/** "Copy the folder's place": where the recordings are, for a file manager. */
 		void copyEncountersFolder();
 
-		/** "Post my fights to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
+		/** "Post to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
 		 *  /fights/<channel>?discord=1), the same one Edit my page shows. Only on that press. */
 		void discordOpened();
 
@@ -253,7 +253,7 @@ public class OutsidePanel extends PluginPanel
 	private boolean fightViewQuiet;
 	private final java.util.Set<String> putting = new java.util.HashSet<>();
 	// (update 10, 12/04/2026: the page's Discord posts, set here as on Edit my page, one setting on the relay)
-	private final JButton discordOpen = new JButton("Post my fights to Discord");
+	private final JButton discordOpen = new JButton("Post to Discord");
 	private final JPanel discordBox = new JPanel();
 	private final javax.swing.JPasswordField discordHook = new javax.swing.JPasswordField();
 	private final javax.swing.JCheckBox discordBest = new javax.swing.JCheckBox("Personal bests");
@@ -284,9 +284,11 @@ public class OutsidePanel extends PluginPanel
 		// (11/15/2026, the plugin first: a player from the Plugin Hub with no outstation and no invite makes their own page
 		// here, under the name they're logged in as; docs/protocol.md "Claiming a name")
 		start.setLayout(new BoxLayout(start, BoxLayout.Y_AXIS));
-		start.add(left(small("<html><div style='width:155px'>No page yet. Log in, then make one: it's named after the character you're logged in as,"
+		start.add(left(note("No page yet. Log in, then make one: named after your character, it shows your gear, stats, quests and more."
+			+ " Each character has its own page and key.",
+			"No page yet. Log in, then make one: it's named after the character you're logged in as,"
 			+ " and shows what you wear and carry, your stats, quests, diaries and slayer task, updated when you ask, a"
-			+ " minute after you log in and hourly while you play. Each character has a page and a key of its own.</div></html>")));
+			+ " minute after you log in and hourly while you play. Each character has a page and a key of its own.")));
 		otherLine.setVisible(false);
 		start.add(left(otherLine));
 		start.add(Box.createVerticalStrut(4));
@@ -294,8 +296,9 @@ public class OutsidePanel extends PluginPanel
 		start.add(wide(claim));
 		claimStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		start.add(left(claimStatus));
-		start.add(left(small("<html><div style='width:155px'>Have a page already, made on another computer? There,"
-			+ " the Page tab's Copy my station key; then paste it here in the plugin's settings (Advanced, Station key).</div></html>")));
+		start.add(left(note("Have one already? Copy its station key on that computer, then paste it in the plugin's settings here (Advanced, Station key).",
+			"Have a page already, made on another computer? There, the Page tab's Copy my station key; then paste it"
+			+ " here in the plugin's settings (Advanced, Station key).")));
 		start.add(Box.createVerticalStrut(10));
 		start.setVisible(false);
 		col.add(start);
@@ -348,17 +351,20 @@ public class OutsidePanel extends PluginPanel
 
 		// the page: when it goes, and what goes with it
 		JPanel pageTab = tab();
-		pageTab.add(left(small("<html><div style='width:155px'>Your page updates when you press Update my page, and by itself"
+		pageTab.add(left(note("Updates a minute after you log in, then hourly, or when you press Update my page; never from the Wilderness or PvP."
+			+ " Each part has its switch in the plugin's settings.",
+			"Your page updates when you press Update my page, and by itself"
 			+ " a minute after you log in and every hour you're logged in; never from the Wilderness or a PvP world. What goes on it is in the plugin's"
-			+ " settings, each part its own switch.</div></html>")));
+			+ " settings, each part its own switch.")));
 		// (the goal item, 11/17/2026; in the Page tab since 11/18/2026, update 4, Jace: set once and left, not one of
 		// the buttons pressed every session, which stay above. A list since 11/19/2026, Cranky: "maybe the button would
 		// be 'add a goal item' and it would just add to the list, and you'd just have to x any you don't want anymore";
 		// Jace: one of them shown as its 3D model, the rest listed under it)
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Your goals")));
-		pageTab.add(left(small("<html><div style='width:155px'>Items you're after: your page shows your kill count where each"
-			+ " drops and how dry you are for it, and the one picked here as its 3D model (or none).</div></html>")));
+		pageTab.add(left(note("Items you're after: your page shows your kill count and how dry you are for each, and the one picked as a 3D model.",
+			"Items you're after: your page shows your kill count where each"
+			+ " drops and how dry you are for it, and the one picked here as its 3D model (or none).")));
 		pageTab.add(Box.createVerticalStrut(6));
 		goalAdd.addActionListener(ev -> hooks.addGoal());
 		pageTab.add(wide(goalAdd));
@@ -384,9 +390,11 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(left(accessStatus));
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Field reports with Dink")));
-		pageTab.add(left(small("<html><div style='width:155px'>Use the Dink plugin? Paste this on its own line in Dink's Primary"
+		pageTab.add(left(note("Using Dink? Paste this on its own line in its Primary Webhook URLs: what you switch on there shows on your page."
+			+ " Keep it to yourself: it holds your station key.",
+			"Use the Dink plugin? Paste this on its own line in Dink's Primary"
 			+ " Webhook URLs: what you switch on in Dink then shows on your page and the globe as it happens. Nothing from the"
-			+ " Wilderness or PvP is ever shown. It holds your page's key: keep it to yourself.</div></html>")));
+			+ " Wilderness or PvP is ever shown. It holds your station key: keep it to yourself.")));
 		pageTab.add(Box.createVerticalStrut(6));
 		pageTab.add(wide(button("Copy my address for Dink", () -> hooks.copyDink())));
 		dinkStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
@@ -396,9 +404,10 @@ public class OutsidePanel extends PluginPanel
 		// from people off of their profile": the page opens with a link only this browser has, good for 12 hours)
 		// (11/17/2026, Jace: the page's chat, while nothing transmits, is its register: visitors sign it, you read it later)
 		pageTab.add(left(heading("Your page's register")));
-		pageTab.add(left(small("<html><div style='width:155px'>Visitors sign your page's register. Read it, take back a note or"
+		pageTab.add(left(note("Read the notes visitors leave, take one back or ban its writer. The link works for 12 hours.",
+			"Visitors sign your page's register. Read it, take back a note or"
 			+ " ban whoever wrote it, on your page itself, opened as its owner: the link works for 12 hours, in the browser it"
-			+ " opens in.</div></html>")));
+			+ " opens in.")));
 		notesLine.setForeground(LIME);
 		notesLine.setVisible(false);
 		pageTab.add(left(notesLine));
@@ -411,19 +420,21 @@ public class OutsidePanel extends PluginPanel
 		// to manually paste it": the aether takes an outstation's own name with its key, asked for on the page otherwise)
 		// (11/22/2026: the same key signs notes in any page's register, with the lime star)
 		pageTab.add(left(heading("The aether and registers")));
-		pageTab.add(left(small("<html><div style='width:155px'>Outside.wiki's chat across every page, and every page's"
+		pageTab.add(left(note("Opens Outside.wiki as you: chat in the aether and sign any register under your own name, with your lime star.",
+			"Outside.wiki's chat across every page, and every page's"
 			+ " register. Your name is yours there: this opens your page in your browser with your key, kept in that"
 			+ " browser, so the aether lets you in under your own name and your notes in any register carry your lime"
-			+ " star.</div></html>")));
+			+ " star.")));
 		pageTab.add(Box.createVerticalStrut(6));
 		pageTab.add(wide(button("Talk in the aether as me", hooks::aetherAsMe)));
 		pageTab.add(Box.createVerticalStrut(12));
 		// (11/19/2026, Jace: a player with only the plugin needs their key too, for Outside on another computer: his Mac had
 		// none, and his PC's went missing; the Hub's version had no way to show it)
 		pageTab.add(left(heading("Your page's key")));
-		pageTab.add(left(small("<html><div style='width:155px'>For Outside on another computer: copy it here, then paste"
+		pageTab.add(left(note("For Outside on another computer: paste it there in the plugin's settings (Advanced, Station key). Keep it to yourself: whoever has it can change your page.",
+			"For Outside on another computer: copy it here, then paste"
 			+ " it there in the plugin's settings, Advanced, Station key. Keep it to yourself: whoever has it can change your"
-			+ " page.</div></html>")));
+			+ " page.")));
 		pageTab.add(Box.createVerticalStrut(6));
 		pageTab.add(wide(button("Copy my station key", hooks::copyKey)));
 		keyStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
@@ -445,10 +456,12 @@ public class OutsidePanel extends PluginPanel
 
 		// your character: the model on the page, its motions
 		JPanel charTab = tab();
-		charTab.add(left(small("<html><div style='width:155px'>Press capture, then do an emote within 8 seconds: it's recorded from its start to its end, your pet's"
+		charTab.add(left(note("Press Capture, then do an emote within 8 seconds (or stand still). Your page keeps it under its name. Capture a"
+			+ " still sets your page's still.",
+			"Press capture, then do an emote within 8 seconds: it's recorded from its start to its end, your pet's"
 			+ " with it. Do nothing, and it records you and your pet standing. Your page shows it, and keeps it under its name."
 			+ " Capture a still keeps you as you are the moment you press it, as your page's still; until you do, your still is"
-			+ " your last capture's first moment.</div></html>")));
+			+ " your last capture's first moment.")));
 		charTab.add(Box.createVerticalStrut(6));
 		JPanel named = new JPanel(new BorderLayout(6, 0));
 		JLabel nl = small("Name");
@@ -511,13 +524,19 @@ public class OutsidePanel extends PluginPanel
 		// (11/21/2026, ghillie's claude/outstation.md, "Encounters on Outside: the night's design": a third tab, beside
 		// Page and Model: recording at the top, then the recent ones, newest first)
 		JPanel fightTab = tab();
-		fightTab.add(left(small("<html><div style='width:155px'>Your fights at bosses and raids, recorded to this computer tick"
-			+ " by tick, from the start to the kill, your death or your leaving. With Put each on my page, each goes to your"
-			+ " page as it ends, with a moment of its scene; other players' names taken out first.</div></html>")));
+		// (12/05/2026, Jace: "is this text really correct now that we are including glimpses?": it names them, and the
+		// names taken out stays in sight)
+		fightTab.add(left(note("Your boss and raid fights, and glimpses (a pet, a level, a log slot), recorded here. With Put"
+			+ " each on my page, each goes up as it ends, other players' names taken out.",
+			"Your fights at bosses and raids, recorded to this computer tick"
+			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
+			+ " a level, a collection log slot, a combat task) as the plugin's Glimpse settings tick them. With Put each on my"
+			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
 		fightTab.add(Box.createVerticalStrut(6));
 		recordOn.setSelected(hooks.recordingOn());
-		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, never in"
-			+ " the Wilderness or PvP. Also in the plugin's settings, Encounters.</div></html>");
+		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, and for a"
+			+ " glimpse the Glimpse settings tick, never in the Wilderness or PvP. Also in the plugin's settings,"
+			+ " Encounters.</div></html>");
 		recordOn.addActionListener(e -> hooks.setRecordingOn(recordOn.isSelected()));
 		JPanel onRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		onRow.add(recordOn);
@@ -559,10 +578,12 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(wide(discordOpen));
 		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
 		discordBox.setVisible(false);
-		discordBox.add(left(small("<html><div style='width:155px'>The relay posts each fight's Outside link to your"
+		discordBox.add(left(note("Posts what's ticked below to your channel, if it's shown to anyone. Paste a webhook (Server Settings,"
+			+ " Integrations, Webhooks): the relay keeps it, and it's never shown again.",
+			"The relay posts each fight's Outside link to your"
 			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
 			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
-			+ " never in RuneLite's settings, and never shown again.</div></html>")));
+			+ " never in RuneLite's settings, and never shown again.")));
 		discordHook.setToolTipText("a Discord webhook: https://discord.com/api/webhooks/…");
 		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordBox.add(discordHook);
@@ -620,8 +641,8 @@ public class OutsidePanel extends PluginPanel
 		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
 		fightTab.add(fightHead);
 		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
-			+ " Best times: each boss's quickest on your page, which it keeps by itself."
-			+ " Collection log: the fights that added to your collection log, which your page keeps by itself too."
+			+ " Best times: each boss's quickest on your page, kept until you beat it."
+			+ " Collection log: the fights that added to your collection log, kept for good by themselves."
 			+ "</div></html>");
 		fightView.addActionListener(e ->
 		{
@@ -1174,7 +1195,9 @@ public class OutsidePanel extends PluginPanel
 			fightsShownFirst = shownFirst;
 			fightsKept = kept;
 			fightsKeptMost = keptMost;
-			keptLine.setText(kept + " of " + keptMost + " kept for good on your page");
+			keptLine.setText("kept for good: " + kept + " of " + keptMost);
+			keptLine.setToolTipText(tip("Encounters you keep for good stay on your page past their days, " + keptMost + " at most."
+				+ " Best times (until beaten) and collection log fights are kept by themselves and don't count."));
 			keptLine.setForeground(kept >= keptMost ? new Color(0xff, 0x69, 0xb4) : ColorScheme.LIGHT_GRAY_COLOR);
 			keptLine.setVisible(Boolean.TRUE.equals(on));
 			fightsOff.setText(Boolean.FALSE.equals(on) ? "<html><div style='width:155px'>Outside.wiki isn't taking encounters on"
@@ -1282,7 +1305,7 @@ public class OutsidePanel extends PluginPanel
 		}
 		else if (fightRows.isEmpty())
 		{
-			fightList.add(left(small("<html><div style='width:155px'>None yet: they'll be here after your next boss or raid,"
+			fightList.add(left(small("<html><div style='width:155px'>None yet: your next boss, raid or glimpse shows here,"
 				+ " or press Record now.</div></html>")));
 		}
 		else
@@ -1450,15 +1473,14 @@ public class OutsidePanel extends PluginPanel
 		switch (view)
 		{
 			case VIEW_KEPT:
-				return "None kept for good yet: tick keep for good on one on your page and it stays past its days.";
+				return "None yet: tick keep for good on one and it stays past its days.";
 			case VIEW_BEST:
-				return "None yet: your quickest kill of each boss on your page shows here, kept by your page by itself.";
+				return "None yet: your quickest kill of each boss shows here, kept until you beat it.";
 			case VIEW_LOG:
-				return "None yet: a fight that adds to your collection log shows here once it's on your page, kept by"
-					+ " itself (the game's Collection log - New addition notification setting needs to be on).";
+				return "None yet: a fight that fills a log slot shows here, kept for good. Needs the game's collection log"
+					+ " New addition notification on.";
 			case VIEW_GLIMPSES:
-				return "None yet: a pet, a level or a collection log slot outside a fight shows here as a glimpse, as the"
-					+ " plugin's Glimpse settings tick them.";
+				return "None yet: a pet, a level or a log slot outside a fight shows here, as the Glimpse settings say.";
 			default:
 				return "None yet.";
 		}
@@ -1673,26 +1695,28 @@ public class OutsidePanel extends PluginPanel
 		// (12/03/2026: why the page keeps it by itself, as its tile there says)
 		if (r.best)
 		{
-			JLabel best = small("best time on your page");
+			// (12/05/2026, Jace: "it doesnt seem very clear that each pb is kept until its replaced": the mark says so)
+			JLabel best = small("best time · kept on page until beaten");
 			best.setForeground(GOLD);
-			best.setToolTipText("Your quickest kill of this boss on your page (a raid's, of its team size): your page keeps it"
-				+ " until you beat it");
+			best.setToolTipText(tip("Your quickest kill of this boss on your page (a raid's, of its team size). Your page keeps"
+				+ " it until you beat it, then the new one takes its place. Tick keep once beaten to keep this one after that."));
 			box.add(clear(left(best)));
 		}
 		if (!r.slots.isEmpty())
 		{
 			JLabel log = small("<html><div style='width:150px'>new in your log: " + esc(String.join(", ", r.slots)) + "</div></html>");
 			log.setForeground(LOG_ORANGE);
-			log.setToolTipText("The game added these to your collection log in this fight: your page keeps it, and !outside"
-				+ " in the chat names the kill count each came at");
+			log.setToolTipText(tip("The game added these to your collection log in this fight: your page keeps it for good by"
+				+ " itself, and !outside in the chat names the kill count each came at."));
 			box.add(clear(left(log)));
 		}
 		if (r.pageOnly)
 		{
 			// (11/30/2026: kept on the page, its recording gone from this computer, as the folder's size cap took the oldest)
-			JLabel gone = small("<html><div style='width:150px'>on your page only: its recording's no longer on this computer</div></html>");
-			gone.setToolTipText("Recordings your page keeps (kept for good, featured, best times, collection log slots') stay in"
-				+ " the folder from now on; this one went before that");
+			JLabel gone = small("not on this computer");
+			gone.setToolTipText(tip("On your page only: its recording's no longer in this computer's folder, which let the"
+				+ " oldest go for space before the ones your page keeps (kept for good, featured, best times, collection log"
+				+ " slots') were held back. Open still plays it from your page."));
 			JPanel goneRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 			goneRow.setOpaque(false);
 			goneRow.add(gone);
@@ -1716,20 +1740,31 @@ public class OutsidePanel extends PluginPanel
 			on.add(open, BorderLayout.EAST);
 			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
 			box.add(on);
-			javax.swing.JCheckBox keep = new javax.swing.JCheckBox("keep for good", r.kept || r.featured);
-			keep.setOpaque(false);
-			keep.setFont(FontManager.getRunescapeSmallFont());
-			keep.setEnabled(theirs && !r.featured);
-			keep.setToolTipText(r.featured ? "The featured one is always kept; feature another to let this one go"
-				: "Ticked, it stays on your page past its days (" + fightsKept + " of " + fightsKeptMost + " kept); not, it goes"
-				+ " with its days or when newer ones push it off" + (r.best || !r.slots.isEmpty()
-				? " (this one your page keeps anyway, as " + (r.best ? "a best time" : "a collection log slot's fight") + ")" : ""));
-			keep.addActionListener(e -> hooks.keepFight(r.file, keep.isSelected()));
-			JPanel keepRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-			keepRow.setOpaque(false);
-			keepRow.add(keep);
-			keepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keepRow.getPreferredSize().height));
-			box.add(keepRow);
+			// (12/05/2026, Jace: "the keep for good is kind of confusing with that logic": a collection log fight's kept for
+			// good by itself, so it has no box unless it was ticked before; a best time's is kept until beaten, so its box
+			// says what ticking it adds)
+			if (r.kept || r.featured || r.slots.isEmpty())
+			{
+				boolean beaten = r.best && !r.featured;
+				javax.swing.JCheckBox keep = new javax.swing.JCheckBox(beaten ? "keep once beaten" : "keep for good", r.kept || r.featured);
+				keep.setOpaque(false);
+				keep.setFont(FontManager.getRunescapeSmallFont());
+				keep.setEnabled(theirs && !r.featured);
+				String count = " (" + fightsKept + " of " + fightsKeptMost + " kept for good)";
+				keep.setToolTipText(tip(r.featured ? "The featured one is always kept; feature another to let this one go."
+					: beaten ? "Your page keeps a best time until you beat it. Ticked, it keeps this one for good after that too"
+					+ count + "."
+					: !r.slots.isEmpty() ? "Your page keeps a collection log fight for good by itself, so this tick isn't needed:"
+					+ " untick it to free its place" + count + "."
+					: "Ticked, it stays on your page past its days" + count + "; not, it goes with its days or when newer ones"
+					+ " push it off."));
+				keep.addActionListener(e -> hooks.keepFight(r.file, keep.isSelected()));
+				JPanel keepRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+				keepRow.setOpaque(false);
+				keepRow.add(keep);
+				keepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keepRow.getPreferredSize().height));
+				box.add(keepRow);
+			}
 		}
 		else
 		{
@@ -1940,6 +1975,22 @@ public class OutsidePanel extends PluginPanel
 		l.setFont(FontManager.getRunescapeBoldFont());
 		l.setForeground(Color.WHITE);
 		return l;
+	}
+
+	/** (12/05/2026, Jace: "succinct and to the point while still including all pertinent info"; he worried players
+	 *  would see the tab's paragraphs as too much to read) a section's line: the short version shown, the whole of it on
+	 *  hover, so nothing it used to say is lost. */
+	private static JLabel note(String shown, String whole)
+	{
+		JLabel l = small("<html><div style='width:155px'>" + shown + "</div></html>");
+		l.setToolTipText(tip(whole));
+		return l;
+	}
+
+	/** A tooltip's words, wrapped as the tab's other long tips are. */
+	private static String tip(String words)
+	{
+		return "<html><div style='width:220px'>" + words + "</div></html>";
 	}
 
 	private static JLabel small(String t)
