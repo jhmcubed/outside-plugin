@@ -210,6 +210,9 @@ final class EncounterScene
 		long value;
 		int id, qty;
 		int x, y, z, lift;
+		/** the player's own (or their group's): TileItem's ownership, 12/05/2026 (Jace: at a mass Nex, everyone's drops
+		 *  lie on the ground; the moment's picture names only the player's) */
+		boolean own;
 	}
 
 	/** One frame: the cycle, the recording's tick, the camera, the models and the items. */
@@ -899,6 +902,7 @@ final class EncounterScene
 							seen.y = -layer.getZ();
 							seen.z = -layer.getY();
 							seen.lift = layer.getHeight();
+							seen.own = ownership(it) == TileItem.OWNERSHIP_SELF || ownership(it) == TileItem.OWNERSHIP_GROUP;
 							itemSeen.put(it, seen);
 						}
 						f.items.add(seen);
@@ -920,6 +924,19 @@ final class EncounterScene
 			}
 		}
 		return f;
+	}
+
+	/** An item's ownership as the client has it, NONE where it can't say. */
+	private static int ownership(TileItem it)
+	{
+		try
+		{
+			return it.getOwnership();
+		}
+		catch (RuntimeException ex)
+		{
+			return TileItem.OWNERSHIP_NONE;
+		}
 	}
 
 	/** A map load the recorder didn't see, as the scene's base moving (another instance, another place): another map all
@@ -1936,6 +1953,10 @@ final class EncounterScene
 					l.put("id", (double) it.id);
 					l.put("qty", (double) it.qty);
 					l.put("value", (double) it.value);
+					if (it.own)
+					{
+						l.put("own", true);
+					}
 					labelOf.put(it, l);
 					labels.add(l);
 				}
@@ -2146,6 +2167,8 @@ final class EncounterScene
 			meta.put("pet", null);
 		}
 		meta.put("labels", labels);
+		// (each label's "own" read from the client: one without it is another player's or no one's, 12/05/2026)
+		meta.put("owners", true);
 		meta.put("beams", beams);
 		// (what it cost, for whoever reads the file: the client thread's share, the buffer)
 		Map<String, Object> cost = new LinkedHashMap<>();
