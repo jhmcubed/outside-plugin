@@ -257,6 +257,8 @@ public class OutsidePlugin extends Plugin
 	static final int FIGHT_MOST = 8 * 1024 * 1024;
 	private static final MediaType GZIP = MediaType.parse("application/gzip");
 	private static final MediaType OCTETS = MediaType.parse("application/octet-stream");
+	private static final MediaType PNG = MediaType.parse("image/png");
+	private static final MediaType GIF = MediaType.parse("image/gif");
 	/** (11/21/2026, round two) each recording's scene moment makings, by its packed file, till it's packed and built; the
 	 *  sender's timer and whether a send is under way */
 	private final Map<String, EncounterScene.Taken> takenFor = new java.util.concurrent.ConcurrentHashMap<>();
@@ -4958,11 +4960,55 @@ public class OutsidePlugin extends Plugin
 	 */
 	private void postFight(Attach a, EncounterShelf.Prepared p, Boolean shown, boolean auto, int tries)
 	{
-		String file = p.file;
 		if (!auto)
 		{
 			panel.encounterStatus("putting it on your page…");
 		}
+		// (its moment drawn as the link's picture first, on the moments' own thread, the lowest priority: never the
+		// client's nor the panel's)
+		shelf.slowly(() -> postFight(a, p, shown, auto, tries, momentCard(a, p)));
+	}
+
+	/**
+	 * The moment as its link's picture (12/05/2026, update 10; MomentCard): what Discord's preview of the post and
+	 * outside.wiki's preview of the fight show. Null when it has no moment, it can't be drawn (the client's memory, a
+	 * moment it can't read), or the upload would pass the page's 8 MB with it.
+	 */
+	private static byte[] momentCard(Attach a, EncounterShelf.Prepared p)
+	{
+		if (p.moment == null)
+		{
+			return null;
+		}
+		try
+		{
+			String who = p.summary.player != null && !p.summary.player.isEmpty() ? p.summary.player : a.getChannel();
+			String[] words = MomentCard.words(who, p.summary);
+			String address = "outside.wiki/" + a.getChannel();
+			// (turning, as a profile's tile turns; the still picture if the turn comes out too big)
+			// (the new log slots named on the ground and kept in view; a log slot glimpse's item is its foe)
+			java.util.Set<String> marks = new java.util.HashSet<>(p.summary.slots);
+			if ("slot".equals(p.summary.glimpse) && p.summary.foe instanceof String)
+			{
+				marks.add((String) p.summary.foe);
+			}
+			byte[] pic = MomentCard.turning(p.moment, words, address, marks);
+			if (pic.length > MomentCard.MOST)
+			{
+				pic = MomentCard.draw(p.moment, words, address, marks);
+			}
+			return p.gz.length + p.moment.length + pic.length > FIGHT_MOST || pic.length > MomentCard.MOST ? null : pic;
+		}
+		catch (Throwable ex)
+		{
+			log.debug("the moment's picture wasn't drawn", ex);
+			return null;
+		}
+	}
+
+	private void postFight(Attach a, EncounterShelf.Prepared p, Boolean shown, boolean auto, int tries, byte[] card)
+	{
+		String file = p.file;
 		okhttp3.MultipartBody.Builder mb = new okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
 			.addFormDataPart("meta", EncounterStrip.meta(p.summary, shown, p.moment == null ? p.momentWhy : null))
 			.addFormDataPart("fight", "fight.jsonl.gz", RequestBody.create(GZIP, p.gz));
@@ -4970,6 +5016,12 @@ public class OutsidePlugin extends Plugin
 		{
 			mb.addFormDataPart("moment", "moment.bin", RequestBody.create(OCTETS, p.moment));
 			mb.addFormDataPart("moment_tick", String.valueOf(p.momentTick));
+		}
+		if (card != null)
+		{
+			// (the moment's picture: the relay keeps it beside the moment, relay/src/discord.ts's "The picture")
+			boolean gif = card.length > 3 && card[0] == 'G' && card[1] == 'I' && card[2] == 'F';
+			mb.addFormDataPart("card", gif ? "card.gif" : "card.png", RequestBody.create(gif ? GIF : PNG, card));
 		}
 		http.newCall(new Request.Builder().url(a.fightsUrl()).header("User-Agent", "outside-plugin/" + VERSION).post(mb.build()).build()).enqueue(new Callback()
 		{

@@ -142,6 +142,12 @@ final class EncounterShelf
 	private JsonObject index;
 	private boolean dirty;
 
+	/** Work as slow as a moment's (MomentCard's picture, 12/05/2026) on the moments' thread, the lowest priority. */
+	void slowly(Runnable r)
+	{
+		moments.execute(r);
+	}
+
 	EncounterShelf(Gson gson, Folder folder)
 	{
 		this.gson = gson;
