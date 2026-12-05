@@ -740,8 +740,8 @@ public class OutsidePanel extends PluginPanel
 		{
 			friends = Boolean.TRUE.equals(friendsOnly);
 			access.setText("<html><div style='width:155px'>" + (friendsOnly == null ? "Anyone with the link, unless you've made it friends only."
-				: friends ? "Friends only: only those you give the friends' link to. It's off the globe and the feed."
-				: "Anyone with the link, and you show on Outside.wiki's globe and feed while you play.") + "</div></html>");
+				: friends ? "Friends only: only those you give the friends' link to. It's off the globe and its field reports."
+				: "Anyone with the link, and you show on Outside.wiki's globe and its field reports while you play.") + "</div></html>");
 			accessButton.setText(friends ? "Open it to anyone" : "Make it friends only");
 			infoAccess.setText(friendsOnly == null ? "…" : friends ? "friends only" : "anyone");
 			friendsLink.setVisible(friends);

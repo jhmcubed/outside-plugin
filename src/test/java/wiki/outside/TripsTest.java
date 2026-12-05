@@ -64,6 +64,18 @@ public class TripsTest
 	}
 
 	@Test
+	public void outOfTheBosssInstanceIsOutOfTheTrip()
+	{
+		// (Nex, 12/05/2026: the teleport to safety after the trip's last kill lands in the Ancient Prison's lobby, the
+		// same area by its name, out of the instance: that's the walk out, "left", and with two kills or more it goes up)
+		assertTrue(Encounters.leftTripInstance(true, true, false));
+		assertFalse(Encounters.leftTripInstance(true, true, true));
+		// (not on a trip, or one that began outside an instance (a visits' run): the area's name alone says)
+		assertFalse(Encounters.leftTripInstance(false, true, false));
+		assertFalse(Encounters.leftTripInstance(true, false, false));
+	}
+
+	@Test
 	public void tripIdsAreRandomAndUrlSafe()
 	{
 		String a = Encounters.newTripId(), b = Encounters.newTripId();

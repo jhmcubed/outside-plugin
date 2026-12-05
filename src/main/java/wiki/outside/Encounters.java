@@ -1608,7 +1608,11 @@ final class Encounters
 			boolean raid = Presence.RAID.equals(area.kind);
 			EncounterBosses.Boss row = EncounterBosses.forArea(area);
 			// (a raid's own state counts as in it, wherever a dead raider's been put; round eight)
-			boolean in = sameArea(now, area) || raid && !raidOver && raidSays(area);
+			// (on a trip begun in the boss's instance, out of the instance is out, though the area's name goes on: Nex's
+			// teleport to safety lands in the Ancient Prison's lobby, the same area, so the walk out after the trip's last
+			// kill had ended as "the fight stopped" and stayed on the computer; 12/05/2026)
+			boolean outOfTrip = leftTripInstance(tripId != null && !raid, recInstance, instance());
+			boolean in = !outOfTrip && sameArea(now, area) || raid && !raidOver && raidSays(area);
 			outside = in ? 0 : outside + 1;
 			// (a raid is whole from entering to leaving its treasure room (Jace, 11/21/2026): its completion line, a
 			// room's "Challenge complete", a sub-boss's count, the loot and a death all go on; once it's completed or
@@ -1625,7 +1629,7 @@ final class Encounters
 			// (a kill or a death already due ends as itself: the Fight Cave's Jad, then out of the cave before the kill's
 			// few ticks were up, is a kill, not a leaving; 11/22/2026. The Inferno's and the Fight Cave's waves wait longer
 			// in no named area, as a raid does: the table's grace)
-			if (!in && (now != null || outside > (raid && !done ? LEFT_RAID : row != null ? row.grace : LEFT_BOSS)))
+			if (!in && (now != null && !sameArea(now, area) || outside > (raid && !done ? LEFT_RAID : row != null ? row.grace : LEFT_BOSS)))
 			{
 				stopAuto(done ? "completed" : endAt >= 0 && endWhy != null ? endWhy : "left");
 				return;
@@ -1732,6 +1736,13 @@ final class Encounters
 	static String newVisitId()
 	{
 		return "visit" + newTripId().substring(0, 9);
+	}
+
+	/** Whether a trip's recording has left the boss: it began in an instance and they're out of it now, wherever the
+	 *  area's name says they are (12/05/2026: Nex's lobby is the same area as its instance). */
+	static boolean leftTripInstance(boolean onTrip, boolean begunInInstance, boolean inInstance)
+	{
+		return onTrip && begunInInstance && !inInstance;
 	}
 
 	/** Whether the recording a trip ends with goes up although nothing in it would send it by itself: the walk out after
