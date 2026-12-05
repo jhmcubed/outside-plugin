@@ -539,46 +539,9 @@ public class OutsidePanel extends PluginPanel
 		recordLine.setForeground(LIME);
 		recordLine.setVisible(false);
 		fightTab.add(left(recordLine));
-		fightTab.add(Box.createVerticalStrut(12));
-		JPanel fightHead = new JPanel(new BorderLayout());
-		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
-		JButton fightAgain = new JButton("Refresh");
-		fightAgain.setToolTipText("read the list again, and what's on your page");
-		fightAgain.addActionListener(e -> hooks.encountersShown());
-		fightHead.add(fightAgain, BorderLayout.EAST);
-		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		fightTab.add(fightHead);
-		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
-			+ " Best times: each boss's quickest on your page, which it keeps by itself."
-			+ " Collection log: the fights that added to your collection log, which your page keeps by itself too."
-			+ "</div></html>");
-		fightView.addActionListener(e ->
-		{
-			if (!fightViewQuiet && fightView.getSelectedIndex() >= 0)
-			{
-				fightViewOn = fightViews().get(fightView.getSelectedIndex());
-				showFights();
-			}
-		});
-		JPanel viewRow = new JPanel(new GridLayout(1, 1));
-		viewRow.add(fightView);
-		viewRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		viewRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
-		fightTab.add(viewRow);
-		fightsOff.setForeground(new Color(0xff, 0x69, 0xb4));
-		fightsOff.setVisible(false);
-		fightTab.add(left(fightsOff));
-		keptLine.setVisible(false);
-		fightTab.add(left(keptLine));
-		fightStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		fightStatus.setVisible(false);
-		fightTab.add(left(fightStatus));
-		fightList.setLayout(new BoxLayout(fightList, BoxLayout.Y_AXIS));
-		fightList.add(left(small("(not read yet)")));
-		fightTab.add(fightList);
-		fightTab.add(Box.createVerticalStrut(8));
-		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
-		fightTab.add(Box.createVerticalStrut(12));
+		// (12/05/2026, Jace in his in-game test of update 10: at the bottom, under every card, few would find it; it sits
+		// here with the other sending settings, above the list, one button until it's opened)
+		fightTab.add(Box.createVerticalStrut(4));
 		discordOpen.setToolTipText("<html><div style='width:220px'>Your page's fights posted to your own Discord channel"
 			+ " by the Outside relay, through a webhook you make in Discord. The same setting as Edit my page on your"
 			+ " Outside page.</div></html>");
@@ -647,6 +610,45 @@ public class OutsidePanel extends PluginPanel
 		discordLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		discordBox.add(left(discordLine));
 		fightTab.add(discordBox);
+		fightTab.add(Box.createVerticalStrut(12));
+		JPanel fightHead = new JPanel(new BorderLayout());
+		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
+		JButton fightAgain = new JButton("Refresh");
+		fightAgain.setToolTipText("read the list again, and what's on your page");
+		fightAgain.addActionListener(e -> hooks.encountersShown());
+		fightHead.add(fightAgain, BorderLayout.EAST);
+		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		fightTab.add(fightHead);
+		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
+			+ " Best times: each boss's quickest on your page, which it keeps by itself."
+			+ " Collection log: the fights that added to your collection log, which your page keeps by itself too."
+			+ "</div></html>");
+		fightView.addActionListener(e ->
+		{
+			if (!fightViewQuiet && fightView.getSelectedIndex() >= 0)
+			{
+				fightViewOn = fightViews().get(fightView.getSelectedIndex());
+				showFights();
+			}
+		});
+		JPanel viewRow = new JPanel(new GridLayout(1, 1));
+		viewRow.add(fightView);
+		viewRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		viewRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
+		fightTab.add(viewRow);
+		fightsOff.setForeground(new Color(0xff, 0x69, 0xb4));
+		fightsOff.setVisible(false);
+		fightTab.add(left(fightsOff));
+		keptLine.setVisible(false);
+		fightTab.add(left(keptLine));
+		fightStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		fightStatus.setVisible(false);
+		fightTab.add(left(fightStatus));
+		fightList.setLayout(new BoxLayout(fightList, BoxLayout.Y_AXIS));
+		fightList.add(left(small("(not read yet)")));
+		fightTab.add(fightList);
+		fightTab.add(Box.createVerticalStrut(8));
+		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
 		MaterialTab fightsTab = new MaterialTab("Encounters", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
 		{
