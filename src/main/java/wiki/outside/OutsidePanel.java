@@ -173,6 +173,8 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	private static final Color LIME = new Color(0xb9, 0xff, 0x00);
+	/** outside.wiki's teal (its pages' --p-teal, #0494aa): a trip's bar in Recent */
+	private static final Color TEAL = new Color(0x04, 0x94, 0xaa);
 	/** (12/03/2026) a best time's mark, and a collection log slot's (the game's own log's orange) */
 	private static final Color GOLD = new Color(0xff, 0xd7, 0x00), LOG_ORANGE = new Color(0xff, 0x98, 0x1f);
 	private final Hooks hooks;
@@ -530,12 +532,12 @@ public class OutsidePanel extends PluginPanel
 			+ " each on my page, each goes up as it ends, other players' names taken out.",
 			"Your fights at bosses and raids, recorded to this computer tick"
 			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
-			+ " a level, a collection log slot, a combat task) as the plugin's Glimpse settings tick them. With Put each on my"
+			+ " a level, a collection log slot, a combat task) as the plugin's Glimpses settings tick them. With Put each on my"
 			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
 		fightTab.add(Box.createVerticalStrut(6));
 		recordOn.setSelected(hooks.recordingOn());
 		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, and for a"
-			+ " glimpse the Glimpse settings tick, never in the Wilderness or PvP. Also in the plugin's settings,"
+			+ " glimpse the Glimpses settings tick, never in the Wilderness or PvP. Also in the plugin's settings,"
 			+ " Encounters.</div></html>");
 		recordOn.addActionListener(e -> hooks.setRecordingOn(recordOn.isSelected()));
 		JPanel onRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
@@ -1259,7 +1261,8 @@ public class OutsidePanel extends PluginPanel
 			}
 			String line = words != null ? words
 				: broken != null ? "stopped: " + broken + ". Paste a new webhook to start again."
-				: Boolean.TRUE.equals(set) ? "posting to your webhook" + (posted > 0 ? ", " + posted + " fight" + (posted == 1 ? "" : "s") + " so far" : "")
+				// (12/05/2026, Jace: "is 'posting to your webhook' meant to stay there permanently?": it read as still at work)
+				: Boolean.TRUE.equals(set) ? "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")
 				: "no webhook set: nothing's posted";
 			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
 			revalidate();
@@ -1480,7 +1483,7 @@ public class OutsidePanel extends PluginPanel
 				return "None yet: a fight that fills a log slot shows here, kept for good. Needs the game's collection log"
 					+ " New addition notification on.";
 			case VIEW_GLIMPSES:
-				return "None yet: a pet, a level or a log slot outside a fight shows here, as the Glimpse settings say.";
+				return "None yet: a pet, a level or a log slot outside a fight shows here, as the Glimpses settings say.";
 			default:
 				return "None yet.";
 		}
@@ -1516,7 +1519,8 @@ public class OutsidePanel extends PluginPanel
 		JPanel box = new JPanel();
 		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
 		box.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, LIME),
+		// (a trip's bar in outside.wiki's teal, 12/05/2026, ghillie: lime here means good, as "on your page ✓" and "left")
+		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, TEAL),
 			BorderFactory.createEmptyBorder(4, 6, 6, 6)));
 		JLabel who = new JLabel("<html><div style='width:150px'>" + esc(first.who == null ? "a trip" : first.who) + "</div></html>");
 		who.setFont(FontManager.getRunescapeBoldFont());
@@ -1764,6 +1768,20 @@ public class OutsidePanel extends PluginPanel
 				keepRow.add(keep);
 				keepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keepRow.getPreferredSize().height));
 				box.add(keepRow);
+			}
+			else
+			{
+				// (12/05/2026, Jace: with no box, "won't people think there is no way to keep a collection log recording
+				// permanently?": it says it's kept already)
+				JLabel kept = small("\u2713 kept on page for good");
+				kept.setToolTipText(tip("A fight that fills a collection log slot stays on your page for good by itself, linked"
+					+ " from that slot in your page's collection log. It doesn't count toward the " + fightsKeptMost + " you keep"
+					+ " for good."));
+				JPanel keptRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 4));
+				keptRow.setOpaque(false);
+				keptRow.add(kept);
+				keptRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keptRow.getPreferredSize().height));
+				box.add(keptRow);
 			}
 		}
 		else
