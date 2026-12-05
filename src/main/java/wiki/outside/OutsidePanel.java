@@ -1616,10 +1616,15 @@ public class OutsidePanel extends PluginPanel
 		box.add(acts);
 		if (open)
 		{
+			// (each named for its place in the trip: kill 1, kill 2, and the way out, which isn't a fight of its own and
+			// is kept, shown and taken down with the trip; 12/05/2026, ghillie: the walk out "reads like a third fight")
+			int n = 0;
 			for (EncounterShelf.Row r : all)
 			{
 				box.add(Box.createVerticalStrut(4));
-				JPanel one = fightRow(r, year);
+				boolean out = !visits && wayOut(r);
+				String leg = visits ? null : out ? "the way out" : r.killed ? "kill " + ++n : r.died ? "fell" : null;
+				JPanel one = fightRow(r, year, leg, out);
 				one.setBackground(ColorScheme.DARK_GRAY_COLOR);
 				box.add(one);
 			}
@@ -1631,7 +1636,20 @@ public class OutsidePanel extends PluginPanel
 	private static final java.time.format.DateTimeFormatter FIGHT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm");
 	private static final java.time.format.DateTimeFormatter FIGHT_YEAR = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy");
 
+	/** A trip's recording after its last kill that ended it without one: the walk or teleport out, no fight. */
+	static boolean wayOut(EncounterShelf.Row r)
+	{
+		return r.tripEnd != null && !r.killed && !r.died && !"died".equals(r.tripEnd) && !"killed".equals(r.tripEnd)
+			&& !"looted".equals(r.tripEnd);
+	}
+
 	private JPanel fightRow(EncounterShelf.Row r, int year)
+	{
+		return fightRow(r, year, null, false);
+	}
+
+	/** One recording's card; in an opened trip, {@code leg} names its place there, and the way out has no controls of its own. */
+	private JPanel fightRow(EncounterShelf.Row r, int year, String leg, boolean out)
 	{
 		JPanel box = new JPanel();
 		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
@@ -1640,7 +1658,13 @@ public class OutsidePanel extends PluginPanel
 		// who, and its ✕
 		JPanel top = new JPanel(new BorderLayout(4, 0));
 		top.setOpaque(false);
-		JLabel who = new JLabel("<html><div style='width:140px'>" + esc(r.who == null ? "a fight" : r.who) + "</div></html>");
+		JLabel who = new JLabel("<html><div style='width:140px'>" + esc(r.who == null ? "a fight" : r.who)
+			+ (leg == null ? "" : " <font color='#9a9a9a'>\u00b7 " + esc(leg) + "</font>") + "</div></html>");
+		if (out)
+		{
+			who.setToolTipText(tip("The trip's last recording, from your last kill until you left: not a fight of its own."
+				+ " It plays at the end of the trip's page, and goes up and comes down with the trip."));
+		}
 		who.setFont(FontManager.getRunescapeBoldFont());
 		who.setForeground(Color.WHITE);
 		top.add(who, BorderLayout.CENTER);
@@ -1747,7 +1771,11 @@ public class OutsidePanel extends PluginPanel
 			// (12/05/2026, Jace: "the keep for good is kind of confusing with that logic": a collection log fight's kept for
 			// good by itself, so it has no box unless it was ticked before; a best time's is kept until beaten, so its box
 			// says what ticking it adds)
-			if (r.kept || r.featured || r.slots.isEmpty())
+			if (out)
+			{
+				// (the way out: nothing to keep, show or feature alone; the trip's own card does it for the whole trip)
+			}
+			else if (r.kept || r.featured || r.slots.isEmpty())
 			{
 				boolean beaten = r.best && !r.featured;
 				javax.swing.JCheckBox keep = new javax.swing.JCheckBox(beaten ? "keep once beaten" : "keep for good", r.kept || r.featured);
@@ -1814,8 +1842,11 @@ public class OutsidePanel extends PluginPanel
 		showRow.setOpaque(false);
 		showRow.add(show);
 		showRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, showRow.getPreferredSize().height));
-		box.add(showRow);
-		if (r.fight != null && theirs)
+		if (!out)
+		{
+			box.add(showRow);
+		}
+		if (r.fight != null && theirs && !out)
 		{
 			JPanel acts = new JPanel(new GridLayout(1, 2, 4, 0));
 			acts.setOpaque(false);
