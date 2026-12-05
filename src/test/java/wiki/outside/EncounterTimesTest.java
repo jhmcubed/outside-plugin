@@ -114,5 +114,13 @@ public class EncounterTimesTest
 		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":95,\"c\":6,\"e\":\"death\",\"who\":{\"k\":\"me\"}}\n"), null).contains("times"));
 		// (a wave's line: never timed by Outside)
 		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":1,\"c\":6,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Wave: 2\"}\n"), null).contains("times"));
+		// (a kill the game didn't credit, another player's: no time; credited, the same kill keeps it)
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":96,\"c\":7,\"e\":\"end\",\"reason\":\"killed\",\"credit\":false,\"ticks\":96}\n"), null).contains("times"));
+		assertTrue(EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":96,\"c\":7,\"e\":\"end\",\"reason\":\"killed\",\"ticks\":96}\n"), null).contains("\"by\":\"outside\""));
+		// (a visits' run, the Corporeal Beast's last visit: no time; a trip of kills keeps it)
+		String visit = MOLE.replace("\"startedMs\"", "\"trip\":\"visitXLPHWD3ux\",\"tripNo\":3,\"startedMs\"");
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(visit), null).contains("times"));
+		String trip = MOLE.replace("\"startedMs\"", "\"trip\":\"PbzrBvRIeWhV\",\"tripNo\":1,\"startedMs\"");
+		assertTrue(EncounterStrip.meta(EncounterStrip.summary(trip), null).contains("\"by\":\"outside\""));
 	}
 }
