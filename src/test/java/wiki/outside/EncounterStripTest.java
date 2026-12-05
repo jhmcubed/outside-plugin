@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /** EncounterStrip against strip.js itself (11/21/2026): IN through ghillie's replay/strip.js under node gave OUT and
@@ -92,6 +93,17 @@ public class EncounterStripTest
 		assertTrue(s.killed);
 		assertTrue(s.diedIn());
 		assertEquals("Mr Me", s.player);
+	}
+
+	@Test
+	public void aKillWhoseDeathWasntSeenIsStillAKill()
+	{
+		// (12/05/2026: the game sent no death for Nex in one of ghillie's trip's kills; its end line still says killed)
+		String fight = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Nex\",\"recorder\":\"outside\"}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":11280,\"name\":\"Nex\"}}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":1,\"id\":11280},\"type\":16,\"amount\":50}\n";
+		assertFalse(EncounterStrip.summary(fight + "{\"t\":3,\"c\":4,\"e\":\"end\",\"reason\":\"left\",\"ticks\":3}\n").killed);
+		assertTrue(EncounterStrip.summary(fight + "{\"t\":3,\"c\":4,\"e\":\"end\",\"reason\":\"killed\",\"ticks\":3}\n").killed);
 	}
 
 	@Test

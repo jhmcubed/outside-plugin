@@ -720,6 +720,22 @@ final class EncounterScene
 					it.remove();
 				}
 			}
+			// (still over, every frame anchored: the lead-in before the newest anchor goes, oldest first, so what comes
+			// after it, the drop, still has room. 12/05/2026, ghillie's mass Nex: the kill was known at the death a few
+			// ticks late, the buffer was full of the six ticks before it, and no frame after it came, so the drop landing
+			// two ticks later was never in the moment)
+			int lead = Math.max(Math.max(killTick, deathTick), Math.max(lootTick, petTick));
+			it = frames.iterator();
+			while (it.hasNext() && bytes > bufferMost && frames.size() > 1)
+			{
+				Frame f = it.next();
+				if (f.tick >= lead)
+				{
+					break;
+				}
+				bytes -= f.bytes;
+				it.remove();
+			}
 			if (bytes > bufferMost)
 			{
 				// (the anchors' own stretches fill it: the newest stop coming instead)
