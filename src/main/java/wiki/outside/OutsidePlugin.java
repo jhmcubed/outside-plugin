@@ -2105,12 +2105,88 @@ public class OutsidePlugin extends Plugin
 	public void onNpcLootReceived(net.runelite.client.events.NpcLootReceived e)
 	{
 		goalLoot(e.getItems());
+		dropGlimpse(e.getItems());
 	}
 
 	@Subscribe
 	public void onLootReceived(net.runelite.client.plugins.loottracker.LootReceived e)
 	{
 		goalLoot(e.getItems());
+		// (a clue, a chest, a crate, a pocket: the Loot Tracker's; its monsters' drops are NpcLootReceived's already)
+		if (e.getType() == net.runelite.http.api.loottracker.LootRecordType.EVENT
+			|| e.getType() == net.runelite.http.api.loottracker.LootRecordType.PICKPOCKET)
+		{
+			// (a raid's purple first: with a big drop too, the one recording carries both)
+			purpleGlimpse(e);
+			dropGlimpse(e.getItems());
+		}
+	}
+
+	/** A purple in a raid's reward chest (the Loot Tracker's reading of it): a glimpse, or a mark on the raid. */
+	private void purpleGlimpse(net.runelite.client.plugins.loottracker.LootReceived e)
+	{
+		if (encounters == null || !config.glimpses() || !config.glimpsePurples() || e.getItems() == null)
+		{
+			return;
+		}
+		java.util.List<String> names = new java.util.ArrayList<>();
+		for (net.runelite.client.game.ItemStack it : e.getItems())
+		{
+			if (it != null)
+			{
+				names.add(itemManager.getItemComposition(itemManager.canonicalize(it.getId())).getName());
+			}
+		}
+		String purple = Encounters.purpleOf(e.getName(), names);
+		if (purple != null)
+		{
+			encounters.moment(Encounters.GLIMPSE_PURPLE, purple);
+		}
+	}
+
+	/** The game's own drops that come with no monster's death seen (Sailing's, some bosses'), as Dink reads them. */
+	@Subscribe
+	public void onServerNpcLoot(net.runelite.client.events.ServerNpcLoot e)
+	{
+		dropGlimpse(e.getItems());
+	}
+
+	/**
+	 * A drop (update 11, 12/05/2026): its most valuable item, a stack as one (Dink's Min Loot value, at the Grand
+	 * Exchange's prices), worth "Drops worth at least" or more, a glimpse (Encounters.glimpseDrop says whether one
+	 * starts: never in or just after an encounter).
+	 */
+	private void dropGlimpse(java.util.Collection<net.runelite.client.game.ItemStack> items)
+	{
+		int least = config.glimpseDrops();
+		if (encounters == null || least <= 0 || !config.glimpses() || items == null)
+		{
+			return;
+		}
+		java.util.Map<Integer, Integer> stacks = new java.util.LinkedHashMap<>();
+		for (net.runelite.client.game.ItemStack it : items)
+		{
+			if (it != null && it.getQuantity() > 0)
+			{
+				stacks.merge(itemManager.canonicalize(it.getId()), it.getQuantity(), Integer::sum);
+			}
+		}
+		int best = -1;
+		long worth = 0;
+		for (java.util.Map.Entry<Integer, Integer> st : stacks.entrySet())
+		{
+			long w = (long) itemManager.getItemPrice(st.getKey()) * st.getValue();
+			if (w > worth)
+			{
+				best = st.getKey();
+				worth = w;
+			}
+		}
+		if (best < 0 || worth < least)
+		{
+			return;
+		}
+		encounters.moment(Encounters.GLIMPSE_DROP, Encounters.dropLabel(itemManager.getItemComposition(best).getName(), stacks.get(best), worth));
 	}
 
 	/** A goal's got (once): when, and the counts then, kept with it and sent (in the Hub's version, with the next
@@ -2423,6 +2499,36 @@ public class OutsidePlugin extends Plugin
 			}
 
 			@Override
+			public void linksOpened()
+			{
+				linkCall("GET", null, null);
+			}
+
+			@Override
+			public void linkCode()
+			{
+				linkCall("POST", null, null);
+			}
+
+			@Override
+			public void linkClaim(String code)
+			{
+				linkCall("POST", null, "&code=" + java.net.URLEncoder.encode(code, java.nio.charset.StandardCharsets.UTF_8));
+			}
+
+			@Override
+			public void linkShown(String alt, boolean shown)
+			{
+				linkCall("POST", null, "&alt=" + java.net.URLEncoder.encode(alt, java.nio.charset.StandardCharsets.UTF_8) + "&shown=" + (shown ? "1" : "0"));
+			}
+
+			@Override
+			public void unlink(String other)
+			{
+				linkCall("DELETE", other, null);
+			}
+
+			@Override
 			public void takeDown()
 			{
 				Attach a = key();
@@ -2681,6 +2787,45 @@ public class OutsidePlugin extends Plugin
 			public void discordTest()
 			{
 				discordCall(true, new JsonObject());
+			}
+
+			@Override
+			public void discordHooks(List<OutsidePanel.Hook> list, int reveal)
+			{
+				JsonArray hooks = new JsonArray();
+				for (OutsidePanel.Hook h : list)
+				{
+					JsonObject o = new JsonObject();
+					if (h.keep >= 0)
+					{
+						o.addProperty("keep", h.keep);
+					}
+					else
+					{
+						o.addProperty("url", h.url);
+					}
+					o.addProperty("all", h.all);
+					o.addProperty("best", h.best);
+					o.addProperty("slots", h.slots);
+					o.addProperty("kept", h.kept);
+					o.addProperty("glimpses", h.glimpses);
+					hooks.add(o);
+				}
+				JsonObject body = new JsonObject();
+				body.add("hooks", hooks);
+				discordOne(reveal >= 0 ? "reveal" : null, reveal, body);
+			}
+
+			@Override
+			public void discordTest(int i)
+			{
+				discordOne("test", i, new JsonObject());
+			}
+
+			@Override
+			public void discordReveal(int i)
+			{
+				discordOne("reveal", i, null);
 			}
 		};
 	}
@@ -4459,14 +4604,54 @@ public class OutsidePlugin extends Plugin
 					case Encounters.GLIMPSE_PET:
 						return config.glimpsePets();
 					case Encounters.GLIMPSE_LEVEL:
+						if (level > 99)
+						{
+							return config.glimpseVirtual();
+						}
 						return config.glimpseLevel() > 0 && level >= config.glimpseLevel();
 					case Encounters.GLIMPSE_SLOT:
 						return config.glimpseSlots();
 					case Encounters.GLIMPSE_TASK:
 						return config.glimpseTasks();
+					case Encounters.GLIMPSE_DROP:
+						return config.glimpseDrops() > 0;
+					case Encounters.GLIMPSE_PURPLE:
+						return config.glimpsePurples();
+					case Encounters.GLIMPSE_KC:
+						return config.glimpseKc() > 0 && (level == 1 || level % config.glimpseKc() == 0);
+					case Encounters.GLIMPSE_QUEST:
+						return config.glimpseQuests();
+					case Encounters.GLIMPSE_DIARY:
+						return config.glimpseDiaries();
+					case Encounters.GLIMPSE_XP:
+						return config.glimpseXp() > 0;
+					case Encounters.GLIMPSE_DEATH:
+						return config.glimpseDeaths();
 					default:
 						return false;
 				}
+			}
+
+			@Override
+			public boolean glimpse(String kind, int level, String what)
+			{
+				if (Encounters.GLIMPSE_CLUE.equals(kind))
+				{
+					// (a clue: its tier from "Clues from" up, or any tier's hundredth)
+					if (!config.glimpses() || config.glimpseClues() == OutsideConfig.ClueTier.NONE)
+					{
+						return false;
+					}
+					int tier = Encounters.CLUE_TIERS.indexOf(what.replaceFirst(" clue \\d+$", ""));
+					return tier >= config.glimpseClues().ordinal() || level > 0 && level % 100 == 0;
+				}
+				return glimpse(kind, level);
+			}
+
+			@Override
+			public int xpEvery()
+			{
+				return config.glimpses() ? Math.max(0, config.glimpseXp()) : 0;
 			}
 
 			@Override
@@ -4715,6 +4900,152 @@ public class OutsidePlugin extends Plugin
 	}
 
 	/**
+	 * Alts under one page (update 11, 12/05/2026; relay/src/link.ts, docs/hub-submission.md "Update 11"): the page's
+	 * links read (GET), a code asked for or claimed, a link shown or not (POST), unlinked (DELETE /<other>). Each only on
+	 * the player's press in the Page tab; a code given is copied to the clipboard.
+	 */
+	private void linkCall(String method, String other, String extra)
+	{
+		Attach a = key();
+		if (panel == null)
+		{
+			return;
+		}
+		if (a == null)
+		{
+			panel.links(null, null, 0, null, "make your Outside page first");
+			return;
+		}
+		boolean asking = "POST".equals(method) && extra == null;
+		Request.Builder rb = new Request.Builder().url(a.linkUrl(other, extra)).header("User-Agent", "outside-plugin/" + VERSION);
+		if ("POST".equals(method))
+		{
+			rb.post(RequestBody.create(JSON, "{}"));
+		}
+		else if ("DELETE".equals(method))
+		{
+			rb.delete();
+		}
+		http.newCall(rb.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				panel.links(null, null, 0, null, "the relay's out of reach: try again in a bit");
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+						// (said by its code)
+					}
+					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
+					if (res.code() == 200 && o != null && asking && o.has("code"))
+					{
+						String code = o.get("code").getAsString();
+						String shown = code.substring(0, 4) + " " + code.substring(4);
+						boolean copied = false;
+						try
+						{
+							java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(code), null);
+							copied = true;
+						}
+						catch (IllegalStateException | java.awt.HeadlessException ex)
+						{
+							// (shown all the same)
+						}
+						panel.links(null, null, 0, "code " + shown + (copied ? " (copied)" : "") + ": type it in your alt's side tab, under Link to my main, within 10 minutes", null);
+						return;
+					}
+					if (res.code() == 200 && o != null && o.has("links") && o.get("links").isJsonObject())
+					{
+						JsonObject l = o.getAsJsonObject("links");
+						OutsidePanel.LinkRow main = l.has("main") && l.get("main").isJsonObject() ? linkRow(l.getAsJsonObject("main")) : null;
+						List<OutsidePanel.LinkRow> alts = new ArrayList<>();
+						if (l.has("alts") && l.get("alts").isJsonArray())
+						{
+							for (JsonElement e : l.getAsJsonArray("alts"))
+							{
+								if (e.isJsonObject())
+								{
+									alts.add(linkRow(e.getAsJsonObject()));
+								}
+							}
+						}
+						int most = l.has("most") && l.get("most").isJsonPrimitive() ? l.get("most").getAsInt() : 10;
+						panel.links(main, alts, most, null, extra != null && extra.startsWith("&code=") ? "linked: your main chooses whether the pages show it"
+							: "DELETE".equals(method) ? "unlinked" : null);
+						return;
+					}
+					panel.links(null, null, 0, null, res.code() == 403 ? "the relay didn't take your page's key"
+						: error != null ? error : "the relay said " + res.code());
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					panel.links(null, null, 0, null, "the relay's answer couldn't be read");
+				}
+			}
+		});
+	}
+
+	private static OutsidePanel.LinkRow linkRow(JsonObject o)
+	{
+		OutsidePanel.LinkRow k = new OutsidePanel.LinkRow();
+		k.channel = o.has("channel") && o.get("channel").isJsonPrimitive() ? o.get("channel").getAsString() : "";
+		k.name = o.has("name") && o.get("name").isJsonPrimitive() ? o.get("name").getAsString() : k.channel;
+		k.shown = o.has("shown") && o.get("shown").isJsonPrimitive() && o.get("shown").getAsBoolean();
+		return k;
+	}
+
+	/** (update 11) the next discordCall's address: "test" or "reveal" of webhook {@link #discordAt}, else null */
+	private String discordWhat;
+	private int discordAt;
+
+	/** (update 11, several webhooks) a discordCall about webhook {@code i}: "test" sends it a test, "reveal" reads the
+	 *  setting with its whole address; null reads or changes the list. On the Swing thread, as every press is. */
+	private void discordOne(String what, int i, JsonObject body)
+	{
+		discordWhat = what == null ? "list" : what;
+		discordAt = i;
+		discordCall("test".equals(what), body);
+	}
+
+	/** The relay's "hooks" (relay/src/discord.ts) as the side tab shows them. */
+	static List<OutsidePanel.Hook> hooksOf(JsonArray a)
+	{
+		List<OutsidePanel.Hook> list = new ArrayList<>();
+		for (JsonElement e : a)
+		{
+			if (!e.isJsonObject())
+			{
+				continue;
+			}
+			JsonObject o = e.getAsJsonObject();
+			java.util.function.Predicate<String> on = k -> o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
+			OutsidePanel.Hook h = new OutsidePanel.Hook();
+			h.shortUrl = o.has("short") && o.get("short").isJsonPrimitive() ? o.get("short").getAsString() : "";
+			h.url = o.has("url") && o.get("url").isJsonPrimitive() ? o.get("url").getAsString() : null;
+			h.all = on.test("all");
+			h.best = on.test("best");
+			h.slots = on.test("slots");
+			h.kept = on.test("kept");
+			h.glimpses = !o.has("glimpses") || on.test("glimpses");
+			h.broken = o.has("broken") && o.get("broken").isJsonPrimitive() ? o.get("broken").getAsString() : null;
+			list.add(h);
+		}
+		return list;
+	}
+
+	/**
 	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
 	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
 	 * null: GET), changed (POST {url?, all, best, slots, kept}) or tested ({@code test}: POST &test=1). Each only on the
@@ -4733,6 +5064,12 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
+		String what = discordWhat;
+		discordWhat = null;
+		if (what != null)
+		{
+			rb.url(a.discordUrl(what, discordAt));
+		}
 		if (body != null)
 		{
 			rb.post(RequestBody.create(JSON, body.toString()));
@@ -4772,6 +5109,12 @@ public class OutsidePlugin extends Plugin
 						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
 						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
 						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+						if (d.has("hooks") && d.get("hooks").isJsonArray())
+						{
+							panel.discordHooks(hooksOf(d.getAsJsonArray("hooks")), posted, body == null || body.has("hooks") && "reveal".equals(what) ? null
+								: body.has("hooks") ? "saved: send a test to see it" : null);
+							return;
+						}
 						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
 							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
 								: body.has("url") ? "saved: send a test to see it" : null);

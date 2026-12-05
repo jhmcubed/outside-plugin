@@ -31,7 +31,12 @@ public interface OutsideConfig extends Config
 	// (12/05/2026, Jace in his test of update 10: "i don't like how this is organized with the new glimpses entries":
 	// glimpses under their own heading, after Encounters, each switch without "Glimpse:"; the keys kept, so settings
 	// carry over)
-	@ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (a pet, a level, a log slot, a combat task), recorded and"
+	/** the glimpses' kinds, for the words that list them (update 11's in the whole plugin; the Hub's cut lists its own) */
+	String GLIMPSE_KINDS = "a pet, a level, a log slot, a combat task, a big drop, a raid purple, a kill count, a clue, a quest, a diary";
+	String GLIMPSE_KINDS_LONG = "a pet, a level, a collection log slot, a combat task, a big drop, a raid purple, a kill count"
+		+ " milestone, a clue, a quest, an achievement diary, a level past 99, an experience milestone, a death";
+
+	@ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (" + GLIMPSE_KINDS + "), recorded and"
 		+ " put on your page as an encounter is.", position = 7)
 	String glimpsesSection = "glimpses";
 
@@ -426,7 +431,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "glimpses",
 		name = "Record glimpses",
-		description = WRAP + "On to begin with: each moment you tick below (a pet, a level, a collection log slot, a combat task) is"
+		description = WRAP + "On to begin with: each moment you tick below (" + GLIMPSE_KINDS_LONG + ") is"
 			+ " recorded as a glimpse, from the game's message for about 4 seconds, with its scene moment, and kept and put on your"
 			+ " page as an encounter is (\"Put each encounter on my page\"). Nothing before the game's message is recorded. Never"
 			+ " during an encounter (the encounter already has it), nor in the Wilderness, a PvP area or on a PvP world. Needs"
@@ -488,5 +493,143 @@ public interface OutsideConfig extends Config
 	default boolean glimpseTasks()
 	{
 		return true;
+	}
+	// (update 11, 12/05/2026; ghillie: "kind of similar to dink's options", then "kc milestones, definitely purples, clues
+	// maybe [...] virtual levels, or just build all of them and we can subtract from there". One moment, one glimpse: a
+	// second kind in it is marked on it, and one in a fight is marked on the encounter, so nothing goes up twice.)
+
+	@ConfigItem(
+		keyName = "glimpseDrops",
+		name = "Big drops worth at least",
+		description = WRAP + "Records a drop when one item in it (a stack counts as one) is worth at least this many coins at"
+			+ " Grand Exchange prices, from a monster, a clue, a chest or a pocket. In a fight it's marked on the encounter"
+			+ " instead. 0: no drops.",
+		position = 5,
+		section = glimpsesSection
+	)
+	default int glimpseDrops()
+	{
+		return 1_000_000;
+	}
+
+	@ConfigItem(
+		keyName = "glimpsePurples",
+		name = "Raid purples",
+		description = WRAP + "Marks your raid's encounter when its chest gives you a purple (Chambers of Xeric, Theatre of"
+			+ " Blood, Tombs of Amascut). Read by RuneLite's Loot Tracker, which needs to be on.",
+		position = 6,
+		section = glimpsesSection
+	)
+	default boolean glimpsePurples()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseKc",
+		name = "Kill counts every",
+		description = WRAP + "Records your first kill of each boss and every this many after (100: 1, 100, 200...), from the"
+			+ " game's count line. In a fight it's marked on the encounter. 0: none.",
+		position = 7,
+		section = glimpsesSection
+	)
+	@net.runelite.client.config.Range(min = 0, max = 10000)
+	default int glimpseKc()
+	{
+		return 100;
+	}
+
+	/** a clue tier, lowest first (Encounters.CLUE_TIERS), or none */
+	enum ClueTier
+	{
+		BEGINNER("Beginner"), EASY("Easy"), MEDIUM("Medium"), HARD("Hard"), ELITE("Elite"), MASTER("Master"), NONE("None");
+
+		private final String name;
+
+		ClueTier(String name)
+		{
+			this.name = name;
+		}
+
+		@Override
+		public String toString()
+		{
+			return name;
+		}
+	}
+
+	@ConfigItem(
+		keyName = "glimpseClues",
+		name = "Clues from",
+		description = WRAP + "Records a clue scroll of this tier or higher as you finish it, and every 100th of any tier. A big"
+			+ " drop or a log slot from its casket goes on the same glimpse.",
+		position = 8,
+		section = glimpsesSection
+	)
+	default ClueTier glimpseClues()
+	{
+		return ClueTier.ELITE;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseQuests",
+		name = "Quests",
+		description = "Records a quest finished, from its scroll.",
+		position = 9,
+		section = glimpsesSection
+	)
+	default boolean glimpseQuests()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseDiaries",
+		name = "Achievement diaries",
+		description = "Records a diary's tier finished (all its tasks).",
+		position = 10,
+		section = glimpsesSection
+	)
+	default boolean glimpseDiaries()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseVirtual",
+		name = "Levels past 99",
+		description = "Records each level past 99 (100 to 126), read from your experience.",
+		position = 11,
+		section = glimpsesSection
+	)
+	default boolean glimpseVirtual()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseXp",
+		name = "Experience every",
+		description = WRAP + "Millions. Records a skill past 99 reaching every this many million experience (50: 50M, 100M,"
+			+ " 150M, 200M). 0: none.",
+		position = 12,
+		section = glimpsesSection
+	)
+	@net.runelite.client.config.Range(min = 0, max = 200)
+	default int glimpseXp()
+	{
+		return 50;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseDeaths",
+		name = "Deaths",
+		description = "Off to begin with. Records your death outside a fight (a fight's is in its encounter).",
+		position = 13,
+		section = glimpsesSection
+	)
+	default boolean glimpseDeaths()
+	{
+		return false;
 	}
 }

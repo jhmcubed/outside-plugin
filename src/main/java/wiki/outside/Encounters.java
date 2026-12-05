@@ -365,7 +365,178 @@ final class Encounters
 		{
 			return new Object[]{GLIMPSE_TASK, m.group(2), 0};
 		}
+		m = CLUE_LINE.matcher(text);
+		if (m.matches())
+		{
+			int n = count(m.group(1));
+			String tier = m.group(2).toLowerCase(java.util.Locale.ROOT);
+			return n < 0 ? null : new Object[]{GLIMPSE_CLUE, tier + " clue " + n, n};
+		}
+		m = DIARY_LINE.matcher(text);
+		if (m.matches())
+		{
+			return new Object[]{GLIMPSE_DIARY, m.group(1).toLowerCase(java.util.Locale.ROOT) + " " + m.group(2) + " diary", 0};
+		}
+		if (!NOT_A_KILL.matcher(text).matches())
+		{
+			m = KILL_LINE.matcher(text);
+			if (!m.matches())
+			{
+				m = CHALLENGE_LINE.matcher(text);
+			}
+			if (m.matches())
+			{
+				int n = count(m.group(2));
+				return n < 0 ? null : new Object[]{GLIMPSE_KC, m.group(1) + " kc " + n, n};
+			}
+		}
 		return null;
+	}
+
+	/** a count as the game writes it ("1,198"), or -1 */
+	private static int count(String s)
+	{
+		try
+		{
+			return Integer.parseInt(s.replace(",", ""));
+		}
+		catch (NumberFormatException ex)
+		{
+			return -1;
+		}
+	}
+	// ---- update 11's glimpses (12/05/2026; ghillie: "maybe we could also include the option to capture a drop over a
+	// certain value? kind of similar to dink's options", then "kc milestones, definitely purples, clues maybe but that
+	// might overlap and send more than one if value of loot is more than threshold or you get a clog, virtual levels, or
+	// just build all of them and we can subtract from there"). One moment is one recording: a second kind while a glimpse
+	// records is a mark on it (a clue casket that's also a big drop and a log slot), and a kind while an encounter
+	// records is a mark on the encounter (a purple, a kill count milestone, a big drop at a boss), so nothing goes up or
+	// to Discord twice. A drop or a purple just after an encounter ends is the encounter's own: none (DROP_AFTER).
+	static final String GLIMPSE_DROP = "drop", GLIMPSE_KC = "kc", GLIMPSE_PURPLE = "purple", GLIMPSE_CLUE = "clue",
+		GLIMPSE_QUEST = "quest", GLIMPSE_DIARY = "diary", GLIMPSE_XP = "xp", GLIMPSE_DEATH = "death";
+	/** ticks after an encounter ends within which a drop or a purple is taken as its own, not a glimpse */
+	static final int DROP_AFTER = 10;
+	/** the most marks one recording carries */
+	static final int MARKS_MOST = 12;
+	/** the game's clue line ("You have completed 412 elite Treasure Trails.", Dink's ClueNotifier) */
+	static final Pattern CLUE_LINE = Pattern.compile("^You have completed ([\\d,]+) (beginner|easy|medium|hard|elite|master) Treasure Trails?\\.?\\s*$",
+		Pattern.CASE_INSENSITIVE);
+	/** the clue tiers, lowest first (the setting "Clues from" counts from 1, beginner) */
+	static final java.util.List<String> CLUE_TIERS = java.util.Arrays.asList("beginner", "easy", "medium", "hard", "elite", "master");
+	/** a diary's tier done ("Congratulations! You have completed all of the elite tasks in the Ardougne area.", Dink's
+	 *  DiaryNotifier; a message box's, and a game message's) */
+	static final Pattern DIARY_LINE = Pattern.compile("^Congratulations! You have completed all of the (.+?) tasks in the (.+?) area\\b.*$");
+	/** the quest scroll's title ("You have completed Dragon Slayer II!") */
+	static final Pattern QUEST_TITLE = Pattern.compile("^You have completed (?:the )?(.+?)[!.]?$", Pattern.CASE_INSENSITIVE);
+
+	/** The raids' reward chests (the Loot Tracker's names) and their purples, by item name. */
+	static final Map<String, Set<String>> PURPLES;
+	static
+	{
+		Map<String, Set<String>> p = new java.util.LinkedHashMap<>();
+		p.put("Chambers of Xeric", new HashSet<>(java.util.Arrays.asList("Dexterous prayer scroll", "Arcane prayer scroll",
+			"Twisted buckler", "Dragon hunter crossbow", "Dinh's bulwark", "Ancestral hat", "Ancestral robe top",
+			"Ancestral robe bottom", "Dragon claws", "Elder maul", "Kodai insignia", "Twisted bow")));
+		p.put("Theatre of Blood", new HashSet<>(java.util.Arrays.asList("Avernic defender hilt", "Ghrazi rapier",
+			"Sanguinesti staff (uncharged)", "Justiciar faceguard", "Justiciar chestguard", "Justiciar legguards",
+			"Scythe of vitur (uncharged)")));
+		p.put("Tombs of Amascut", new HashSet<>(java.util.Arrays.asList("Osmumten's fang", "Lightbearer", "Elidinis' ward",
+			"Masori mask", "Masori body", "Masori chaps", "Tumeken's shadow (uncharged)")));
+		PURPLES = Collections.unmodifiableMap(p);
+	}
+
+	/** The purple in a raid's reward (its source as the Loot Tracker names it, its modes too: "Theatre of Blood: Hard
+	 *  Mode"), or null: none, or not a raid's. */
+	static String purpleOf(String source, java.util.Collection<String> items)
+	{
+		if (source == null || items == null)
+		{
+			return null;
+		}
+		for (Map.Entry<String, Set<String>> r : PURPLES.entrySet())
+		{
+			if (source.startsWith(r.getKey()))
+			{
+				for (String i : items)
+				{
+					if (i != null && r.getValue().contains(i))
+					{
+						return i;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/** A quest's name from the quest scroll's title, or null. */
+	static String questOf(String title)
+	{
+		if (title == null)
+		{
+			return null;
+		}
+		Matcher m = QUEST_TITLE.matcher(Text.removeTags(title).trim());
+		return m.matches() ? m.group(1) : null;
+	}
+
+	/** What a skill's experience going from {@code was} to {@code now} reached: {level past 99, or 0; the millions of a
+	 *  milestone every {@code every} million past 99 (200 at the cap), or 0}. */
+	static int[] pastMax(int was, int now, int every)
+	{
+		int[] r = new int[2];
+		if (now <= was || now < net.runelite.api.Experience.getXpForLevel(99))
+		{
+			return r;
+		}
+		int lv = Math.min(net.runelite.api.Experience.getLevelForXp(now), 126), lw = net.runelite.api.Experience.getLevelForXp(was);
+		if (lv > 99 && lv > lw)
+		{
+			r[0] = lv;
+		}
+		if (every > 0)
+		{
+			long step = every * 1_000_000L;
+			if (now / step > was / step)
+			{
+				r[1] = (int) (now / step * every);
+			}
+			if (now >= net.runelite.api.Experience.MAX_SKILL_XP && was < net.runelite.api.Experience.MAX_SKILL_XP)
+			{
+				r[1] = 200;
+			}
+		}
+		return r;
+	}
+
+	/** A drop's glimpse label: the item, its count past one, and what it's worth ("Abyssal whip worth 1.4M",
+	 *  "Rune arrow x 2,000 worth 380K"). */
+	static String dropLabel(String item, int quantity, long worth)
+	{
+		return item + (quantity > 1 ? " x " + String.format(java.util.Locale.ROOT, "%,d", quantity) : "") + " worth " + coins(worth);
+	}
+
+	/** Coins as the game's stacks say them, a little finer: 950, 120K, 1.4M, 12.6M, 2.1B. */
+	static String coins(long n)
+	{
+		if (n < 1_000)
+		{
+			return Long.toString(n);
+		}
+		if (n < 1_000_000)
+		{
+			return (n / 1_000) + "K";
+		}
+		if (n < 1_000_000_000)
+		{
+			return tenths(n / 100_000) + "M";
+		}
+		return tenths(n / 100_000_000) + "B";
+	}
+
+	private static String tenths(long t)
+	{
+		return t % 10 == 0 || t >= 1000 ? Long.toString(t / 10) : (t / 10) + "." + (t % 10);
 	}
 	/** after the click on a corpse's Destroy, the ticks within which its going is the destroying (a prompt answered) */
 	static final int DESTROY_WAIT = 100;
@@ -495,6 +666,18 @@ final class Encounters
 		default boolean glimpse(String kind, int level)
 		{
 			return false;
+		}
+
+		/** whether a glimpse of this kind is ticked, with its words (a clue's tier, from "Clues from") */
+		default boolean glimpse(String kind, int level, String what)
+		{
+			return glimpse(kind, level);
+		}
+
+		/** "Experience every": millions past 99 between milestones, or 0 */
+		default int xpEvery()
+		{
+			return 0;
 		}
 	}
 
@@ -639,9 +822,19 @@ final class Encounters
 	private int runOut;
 	/** a run ended (or stopped by hand): none starts again till they're out of its instance */
 	private boolean runStopped;
+	/** a "Record now" named after a place no boss is of (Zul-Andra, the Sisterhood Sanctuary): renamed after the first
+	 *  boss's area it reaches or the first boss of a place of its own that fights them (update 11, 12/05/2026) */
+	private boolean placeLabel;
 	/** the glimpse this recording is (its kind), or null; the glimpse asked for by the next start(); its end's tick */
 	private String glimpse, glimpseNext;
 	private int glimpseEnd = -1;
+	/** the game's tick an encounter (not a glimpse) last ended at, or -1 */
+	private int encounterEnded = -1;
+	/** each skill's experience last seen (a level past 99 or a milestone is one it passed since) */
+	private final Map<Skill, Integer> xpSeen = new java.util.EnumMap<>(Skill.class);
+	/** the marks on the recording running (kind and words), and the glimpse's own words */
+	private final Set<String> marks = new HashSet<>();
+	private String glimpseWhat;
 
 	Encounters(Client client, net.runelite.client.callback.ClientThread clientThread, Gson gson, Host host)
 	{
@@ -713,6 +906,8 @@ final class Encounters
 		}
 		handStopped = null;
 		start(unnamedLabel(), false, null, Collections.emptySet(), 1, null, null, 0);
+		Presence.Area at = here();
+		placeLabel = at != null && recordedArea(at) == null;
 		return null;
 	}
 
@@ -749,6 +944,8 @@ final class Encounters
 			name = unnamedLabel();
 		}
 		label = name;
+		placeLabel = false;
+		relabelled = null;
 		automatic = auto;
 		area = at;
 		watchedIds = watched;
@@ -847,6 +1044,8 @@ final class Encounters
 		}
 		glimpse = glimpseNext;
 		glimpseNext = null;
+		marks.clear();
+		glimpseWhat = glimpse != null ? label : null;
 		if (glimpse != null)
 		{
 			header.addProperty("glimpse", glimpse);
@@ -1067,6 +1266,11 @@ final class Encounters
 		}
 		end.addProperty("ticks", stopped.ticks());
 		end.addProperty("endedMs", System.currentTimeMillis());
+		if (relabelled != null)
+		{
+			// (the header's place, renamed for the boss it turned out to be: EncounterStrip reads it over the header's)
+			end.addProperty("label", relabelled);
+		}
 		// (a trip ends with this one, unless it's a kill with the next to begin at once, or a part at the length limit)
 		boolean tripGoesOn = tripId != null && (split || tripGoesOn(reason));
 		// (a visit: left alive at a boss outside an instance; its trip stays open for the next, VISIT_GAP_MS)
@@ -1146,6 +1350,10 @@ final class Encounters
 			tripId = null;
 		}
 		finishing.add(stopped);
+		if (glimpse == null)
+		{
+			encounterEnded = client.getTickCount();
+		}
 		recording = null;
 		stopped.close(packed ->
 		{
@@ -1453,6 +1661,7 @@ final class Encounters
 			moves(me);
 		}
 		tick.add("ui", ui());
+		relabel();
 
 		boolean watchedSeen = false;
 		// (a boss's own place: whether any of its NPCs is in sight, for its leaving; 11/22/2026)
@@ -1667,6 +1876,33 @@ final class Encounters
 		{
 			host.recording(words(), true);
 		}
+	}
+
+	/** the label a "Record now" named after a place was renamed to (relabel), or null */
+	private String relabelled;
+
+	/**
+	 * A "Record now" pressed at a place no boss is of, renamed for the boss it's of (update 11, 12/05/2026; the relay's
+	 * FEED_AS counted "Zul-Andra" and "Poison Waste" under Zulrah, "Sisterhood Sanctuary" under the Nightmare, after
+	 * Phas3r_IM's, Boulder Bros' and Don Danz's hand recordings): the first boss's or raid's area of Discord's they stand
+	 * in (Zulrah's shrine, the Nightmare's arena), else the first boss of a place of its own that fights them. Once.
+	 */
+	private void relabel()
+	{
+		if (!placeLabel)
+		{
+			return;
+		}
+		Presence.Area b = bossArea();
+		NPC own = b == null ? bossOnMe(null) : null;
+		String name = b != null ? b.name : nameOf(own);
+		if (name == null || name.trim().isEmpty())
+		{
+			return;
+		}
+		placeLabel = false;
+		label = name;
+		relabelled = name;
 	}
 
 	/** An automatic recording's end: after the kill or a death in the area, the next starts only with the next fight. */
@@ -2515,6 +2751,11 @@ final class Encounters
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
+		{
+			// (another account may log in next: its experience is seen afresh)
+			xpSeen.clear();
+		}
 		switch (event.getGameState())
 		{
 			case LOADING:
@@ -3285,6 +3526,11 @@ final class Encounters
 		{
 			glimpseLine(text);
 		}
+		else if (event.getType() == ChatMessageType.MESBOX && DIARY_LINE.matcher(text).matches())
+		{
+			// (a diary's tier comes in a message box)
+			glimpseLine(text);
+		}
 		if (recording == null)
 		{
 			return;
@@ -3327,16 +3573,27 @@ final class Encounters
 	private void glimpseLine(String text)
 	{
 		Object[] g = glimpseOf(text);
-		if (g == null || !host.glimpse((String) g[0], (Integer) g[2]))
+		if (g == null || !host.glimpse((String) g[0], (Integer) g[2], (String) g[1]))
 		{
 			return;
 		}
+		glimpseStart(g);
+	}
+
+	/** A glimpse begins (outside an encounter, where one may start), or the one running waits its few ticks again. */
+	private void glimpseStart(Object[] g)
+	{
 		if (recording != null)
 		{
+			mark((String) g[0], (String) g[1]);
 			if (glimpse != null)
 			{
 				glimpseEnd = Math.max(glimpseEnd, whole() + GLIMPSE_TICKS);
 			}
+			return;
+		}
+		if ((GLIMPSE_DROP.equals(g[0]) || GLIMPSE_PURPLE.equals(g[0])) && encounterEnded >= 0 && client.getTickCount() - encounterEnded <= DROP_AFTER)
+		{
 			return;
 		}
 		if (!mayStart())
@@ -3346,6 +3603,30 @@ final class Encounters
 		glimpseNext = (String) g[0];
 		start((String) g[1], true, null, Collections.emptySet(), 1, null, null, 0);
 		glimpseEnd = whole() + GLIMPSE_TICKS;
+	}
+
+	/**
+	 * A moment of one of update 11's kinds, read by the plugin (a drop worth the setting, a kill count's milestone, a
+	 * purple, a clue, a quest, a diary, a level past 99, an experience milestone, a death), its setting already ticked:
+	 * a glimpse, or a mark on the recording running.
+	 */
+	public void moment(String kind, String label)
+	{
+		glimpseStart(new Object[]{kind, label, 0});
+	}
+
+	/** A mark on the recording running: what else happened in it (its kind and words), each once; none for the
+	 *  glimpse's own, nor for a log slot in an encounter (the encounter names its slots already). */
+	private void mark(String kind, String what)
+	{
+		if (recording == null || what == null || glimpse == null && (GLIMPSE_SLOT.equals(kind) || GLIMPSE_DEATH.equals(kind))
+			|| kind.equals(glimpse) && what.equals(glimpseWhat) || marks.size() >= MARKS_MOST || !marks.add(kind + "\n" + what))
+		{
+			return;
+		}
+		JsonObject line = emit("mark");
+		line.addProperty("kind", kind);
+		line.addProperty("what", what);
 	}
 
 	// ---- a pet (11/21/2026, round four; Jace: "Pet rolls from bosses/raid loot chests are counted as moments,
@@ -4843,6 +5124,21 @@ final class Encounters
 	@Subscribe
 	public void onStatChanged(StatChanged event)
 	{
+		// (a level past 99, or an experience milestone: from the experience, the first seen of each skill only kept)
+		Integer was = xpSeen.put(event.getSkill(), event.getXp());
+		if (was != null && client.getGameState() == GameState.LOGGED_IN)
+		{
+			String skill = event.getSkill().getName();
+			int[] past = pastMax(was, event.getXp(), host.xpEvery());
+			if (past[0] > 0 && host.glimpse(GLIMPSE_LEVEL, past[0], skill + " level " + past[0]))
+			{
+				glimpseStart(new Object[]{GLIMPSE_LEVEL, skill + " level " + past[0], past[0]});
+			}
+			if (past[1] > 0 && host.glimpse(GLIMPSE_XP, past[1], skill + " " + past[1] + "M xp"))
+			{
+				glimpseStart(new Object[]{GLIMPSE_XP, skill + " " + past[1] + "M xp", past[1]});
+			}
+		}
 		if (recording == null)
 		{
 			return;
@@ -4882,6 +5178,10 @@ final class Encounters
 	public void onActorDeath(ActorDeath event)
 	{
 		Actor actor = event.getActor();
+		if (actor != null && actor == client.getLocalPlayer() && recording == null && host.glimpse(GLIMPSE_DEATH, 0, "a death"))
+		{
+			glimpseStart(new Object[]{GLIMPSE_DEATH, "a death", 0});
+		}
 		if (!wanted(actor))
 		{
 			return;
@@ -4916,6 +5216,19 @@ final class Encounters
 		if (event.getGroupId() == InterfaceID.BANKPIN_KEYPAD)
 		{
 			bankPinOpen = true;
+		}
+		if (event.getGroupId() == InterfaceID.QUESTSCROLL)
+		{
+			// (the title's set a tick on, as Dink waits for it)
+			clientThread.invokeLater(() ->
+			{
+				net.runelite.api.widgets.Widget t = client.getWidget(InterfaceID.Questscroll.QUEST_TITLE);
+				String quest = t == null ? null : questOf(t.getText());
+				if (quest != null && host.glimpse(GLIMPSE_QUEST, 0, quest))
+				{
+					glimpseStart(new Object[]{GLIMPSE_QUEST, quest, 0});
+				}
+			});
 		}
 		if (recording != null)
 		{
