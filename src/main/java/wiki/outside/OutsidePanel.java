@@ -713,8 +713,8 @@ public class OutsidePanel extends PluginPanel
 			+ " shows shortened, the eye shows it whole.")));
 		// (update 11: which webhook the box is of, its address shortened, the eye showing it whole; a new one added from
 		// the list's last line)
-		discordPick.setToolTipText(tip("up to " + HOOKS_MOST + " webhooks, each with its own ticks below: pick one to"
-			+ " change it, or \"a new webhook\" to add one"));
+		discordPick.setToolTipText(tip("up to " + HOOKS_MOST + " webhooks, each with its own ticks below: pick one to change its"
+			+ " ticks, or \"a new webhook\" to add one"));
 		discordPick.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordPick.setVisible(false);
 		discordPick.addActionListener(e ->
@@ -1603,9 +1603,10 @@ public class OutsidePanel extends PluginPanel
 		discordGlimpses.setSelected(h.glimpses);
 		discordTest.setEnabled(set);
 		discordForget.setEnabled(set);
-		// (the paste box changes the webhook picked, or adds the new one)
-		discordHook.setToolTipText(tip(set ? "paste a new address for this webhook (a Discord webhook: https://discord.com/api/webhooks/…)"
-			: "a Discord webhook: https://discord.com/api/webhooks/…"));
+		// (the paste box only for a new webhook: beside a saved one's address it read as a second address, eye and all,
+		// in the local world's test, 12/05/2026. A saved one's address is changed by removing it and adding the new one)
+		discordHook.setVisible(!set);
+		discordHook.setText("");
 		revalidate();
 	}
 
