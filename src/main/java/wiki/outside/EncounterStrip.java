@@ -500,6 +500,8 @@ final class EncounterStrip
 		// (update 10, the kill-time fallback: each NPC's first hit and death, by id, for a kill the game gives no time for)
 		private final Map<Object, Double> firstHit = new LinkedHashMap<>();
 		private final Map<Object, Double> diedAt = new LinkedHashMap<>();
+		// (12/05/2026, the local world's test of update 10: a kill the game gave no credit for, its end line's "credit": false)
+		private boolean noCredit;
 
 		void line(String line)
 		{
@@ -550,6 +552,7 @@ final class EncounterStrip
 			else if ("end".equals(e))
 			{
 				s.end = Js.get(o, "reason");
+				noCredit |= Boolean.FALSE.equals(Js.get(o, "credit"));
 				Object te = Js.get(o, "tripEnd");
 				s.tripEnd = te instanceof String ? (String) te : null;
 				// (a visits' run's first recording: its trip given at its end; 11/28/2026, Encounters' visits)
@@ -669,7 +672,12 @@ final class EncounterStrip
 			// (update 10, the kill-time fallback: a lone boss killed, the game's chat giving no time and no chapters, as the
 			// Giant Mole, the King Black Dragon or a God Wars general: its time from the first hit on it to its death,
 			// marked as Outside's own, which the relay keeps apart from the game's and never mixes into its bests)
-			if (s.times == null && !times.anyChapter() && foeNames.size() == 1 && s.killed && !s.diedIn() && s.glimpse == null)
+			// Never for a kill the game didn't credit (another player's, timed from their first hit) or a visits' run (the
+			// Corporeal Beast's teleports in and out: each visit its own recording, so the last would be timed alone; its
+			// trip id starts "visit"), which would make a best that isn't one (12/05/2026, the local world's test).
+			boolean visits = s.trip != null && s.trip.startsWith("visit");
+			if (s.times == null && !times.anyChapter() && foeNames.size() == 1 && s.killed && !s.diedIn() && s.glimpse == null
+				&& !noCredit && !visits)
 			{
 				double from = Double.NaN, to = Double.NaN;
 				for (Object id : idsByName.get(foeNames.get(0)))
