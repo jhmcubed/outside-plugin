@@ -53,6 +53,8 @@ public class MomentCardTest
 		assertArrayEquals(new String[]{"new collection log slot", "sburb ✼ Nex ✼ Nexling"}, MomentCard.words("sburb", slot));
 		EncounterStrip.Summary plain = summary("Nex");
 		assertArrayEquals(new String[]{"recovered footage", "sburb ✼ Nex ✼ 0:48"}, MomentCard.words("sburb", plain));
+		plain.kc = 1198;
+		assertArrayEquals(new String[]{"kc 1,198", "sburb ✼ Nex ✼ 0:48"}, MomentCard.words("sburb", plain));
 		EncounterStrip.Summary pet = summary("Heron");
 		pet.glimpse = "pet";
 		assertArrayEquals(new String[]{"a pet", "sburb ✼ Heron"}, MomentCard.words("sburb", pet));

@@ -108,7 +108,13 @@ final class MomentCard
 		{
 			return new String[]{s.slots.size() > 1 ? "new collection log slots" : "new collection log slot", line(name, foe, String.join(", ", s.slots))};
 		}
-		return new String[]{s.diedIn() ? "the subject fell" : "recovered footage", line(name, foe, time)};
+		// (12/05/2026, ghillie testing update 10: "recovered footage" said again what the top's mark says; an ordinary
+		// kill's caption is its kill count, as the game gave it in the fight, so each kind of post has words of its own)
+		if (s.diedIn())
+		{
+			return new String[]{"the subject fell", line(name, foe, time)};
+		}
+		return new String[]{s.kc > 0 ? "kc " + String.format(java.util.Locale.ROOT, "%,d", s.kc) : "recovered footage", line(name, foe, time)};
 	}
 
 	private static String length(int ticks)
