@@ -279,6 +279,9 @@ final class Encounters
 		new Chest("Lunar Chest", InterfaceID.PMOON_REWARD, InventoryID.PMOON_REWARDINV, false),
 		new Chest("Fortis Colosseum", InterfaceID.COLOSSEUM_REWARD_CHEST_2, InventoryID.COLOSSEUM_REWARDS, false),
 		new Chest("Doom of Mokhaiotl", InterfaceID.DOM_END_LEVEL_UI, InventoryID.DOM_LOOTPILE, false),
+		// (update 11, 12/06/2026, Jace: "does the clue glimpse include the clue loot interface in the gif?": the casket's
+		// reward window, the clue glimpse's moment as a chest's is, the window laid over; taken only in a clue glimpse)
+		new Chest("a clue casket", InterfaceID.TRAIL_REWARDSCREEN, InventoryID.TRAIL_REWARDINV, false),
 	};
 	/** the client script the game runs as Doom of Mokhaiotl's pile is claimed (RuneLite's ScriptID.DOM_LOOT_CLAIM) */
 	static final int DOM_LOOT_CLAIM = 7928;
@@ -416,6 +419,8 @@ final class Encounters
 		GLIMPSE_QUEST = "quest", GLIMPSE_DIARY = "diary", GLIMPSE_XP = "xp", GLIMPSE_DEATH = "death";
 	/** ticks after an encounter ends within which a drop or a purple is taken as its own, not a glimpse */
 	static final int DROP_AFTER = 10;
+	/** a clue casket's reward window, as a chest's source (its loot line and its moment; CHESTS has it as written) */
+	static final String CLUE_CASKET = "a clue casket";
 	/** the most marks one recording carries */
 	static final int MARKS_MOST = 12;
 	/** the game's clue line ("You have completed 412 elite Treasure Trails.", Dink's ClueNotifier) */
@@ -3603,6 +3608,11 @@ final class Encounters
 		glimpseNext = (String) g[0];
 		start((String) g[1], true, null, Collections.emptySet(), 1, null, null, 0);
 		glimpseEnd = whole() + GLIMPSE_TICKS;
+		// (a clue's line can come after its casket's window opened: the window read now, as it would have been)
+		if (GLIMPSE_CLUE.equals(g[0]) && recording != null && client.getWidget(InterfaceID.TRAIL_REWARDSCREEN, 0) != null)
+		{
+			rewardWindow(InterfaceID.TRAIL_REWARDSCREEN);
+		}
 	}
 
 	/**
@@ -3987,6 +3997,10 @@ final class Encounters
 				continue;
 			}
 			if (c.window != group)
+			{
+				continue;
+			}
+			if (CLUE_CASKET.equals(c.source) && !GLIMPSE_CLUE.equals(glimpse))
 			{
 				continue;
 			}

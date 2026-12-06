@@ -83,7 +83,16 @@ final class MomentCard
 				case "clue":
 				{
 					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) clue (\\d+)$").matcher(foe);
-					return m.matches() ? new String[]{m.group(1) + " clue", line(name, "number " + m.group(2))} : new String[]{"a clue", line(name, foe)};
+					// (its big drop named too, when the casket had one: 12/06/2026, Jace: "you could include big drops for clues")
+					String drop = null;
+					for (Object mk : s.marks)
+					{
+						if (mk instanceof Map && "drop".equals(((Map<?, ?>) mk).get("kind")) && drop == null)
+						{
+							drop = clean(String.valueOf(((Map<?, ?>) mk).get("what")));
+						}
+					}
+					return m.matches() ? new String[]{m.group(1) + " clue", line(name, "number " + m.group(2), drop)} : new String[]{"a clue", line(name, foe, drop)};
 				}
 				case "quest":
 					return new String[]{"quest complete", line(name, foe)};

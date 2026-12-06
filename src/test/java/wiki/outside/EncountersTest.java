@@ -136,6 +136,8 @@ public class EncountersTest
 		{
 			sources.add(c.source);
 		}
+		// (and the clue casket's, update 11's: read only in a clue glimpse, never as an encounter's loot)
+		sources.remove("a clue casket");
 		assertEquals(new HashSet<>(Arrays.asList("Chambers of Xeric", "Theatre of Blood", "Tombs of Amascut", "The Fractured Archive",
 			"Barrows", "Lunar Chest", "Fortis Colosseum", "Doom of Mokhaiotl")), sources);
 	}

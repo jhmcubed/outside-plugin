@@ -131,6 +131,7 @@ public class GlimpsesTest
 		assertTrue(meta, meta.contains(",\"glimpse\":\"clue\""));
 		assertTrue(meta, meta.contains("\"marks\":[{\"kind\":\"drop\",\"what\":\"3rd age amulet worth 9.1M\"},{\"kind\":\"slot\",\"what\":\"3rd age amulet\"}]"));
 		assertEquals("elite clue", MomentCard.words("sburb", s)[0]);
+		assertTrue(MomentCard.words("sburb", s)[1], MomentCard.words("sburb", s)[1].contains("3rd age amulet worth 9.1M"));
 		assertEquals("a big drop", OutsidePanel.glimpseWord("drop"));
 	}
 }
