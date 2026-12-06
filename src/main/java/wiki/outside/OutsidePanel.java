@@ -824,7 +824,9 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(discordBox);
 		fightTab.add(Box.createVerticalStrut(12));
 		JPanel fightHead = new JPanel(new BorderLayout());
-		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
+		// (12/06/2026, Jace: "it's kind of weird to see the section be called your encounters, and then upon switching the
+		// subsection to glimpses...": one word for both kinds, whichever view is picked)
+		fightHead.add(heading("Your recordings"), BorderLayout.WEST);
 		JButton fightAgain = new JButton("Refresh");
 		fightAgain.setToolTipText(tip("read the list again, and what's on your page"));
 		fightAgain.addActionListener(e -> hooks.encountersShown());
@@ -861,7 +863,7 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(fightList);
 		fightTab.add(Box.createVerticalStrut(8));
 		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
-		MaterialTab fightsTab = new MaterialTab("Encounters", tabs, fightTab);
+		MaterialTab fightsTab = new MaterialTab("Recordings", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
 		{
 			hooks.encountersShown();

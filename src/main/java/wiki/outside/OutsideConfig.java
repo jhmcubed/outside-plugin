@@ -25,7 +25,12 @@ public interface OutsideConfig extends Config
 	@ConfigSection(name = "What you're doing", description = "What your page and Outside.wiki's globe say you're doing.", position = 2)
 	String doingSection = "doing";
 
-	@ConfigSection(name = "Encounters", description = "Your boss and raid fights, recorded on this computer.", position = 6)
+	// (12/06/2026, Jace: the space they share in a section of its own above Encounters and Glimpses, "yes" to the
+	// coordinator's layout; the key kept, so a value set before carries over)
+	@ConfigSection(name = "Recordings", description = "Your encounters and glimpses, kept on this computer.", position = 6)
+	String recordingsSection = "recordings";
+
+	@ConfigSection(name = "Encounters", description = "Your boss and raid fights, recorded on this computer.", position = 7)
 	String encountersSection = "encounters";
 
 	// (12/05/2026, Jace in his test of update 10: "i don't like how this is organized with the new glimpses entries":
@@ -37,7 +42,7 @@ public interface OutsideConfig extends Config
 		+ " milestone, a clue, a quest, an achievement diary, a level past 99, an experience milestone, a death";
 
 	@ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (" + GLIMPSE_KINDS + "), recorded and"
-		+ " put on your page as an encounter is.", position = 7)
+		+ " put on your page as an encounter is.", position = 8)
 	String glimpsesSection = "glimpses";
 
 	@ConfigSection(name = "Advanced", description = "Your station key, if you were given one.", position = 9, closedByDefault = true)
@@ -355,7 +360,7 @@ public interface OutsideConfig extends Config
 		name = "Record my encounters",
 		description = WRAP + "On to begin with: your boss and raid fights are recorded on this computer by themselves, from the"
 			+ " start to the kill, your death or your leaving (a raid whole, to its treasure room). The side tab's"
-			+ " Encounters tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
+			+ " Recordings tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
 			+ " folder, plugin-data/outside/encounters. Never in the Wilderness or PvP. Needs an Outside page.",
 		position = 0,
 		section = encountersSection
@@ -413,12 +418,12 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "encounterKeepMb",
-		name = "Keep up to (MB)",
-		description = WRAP + "How many megabytes of encounters this computer keeps. Past it, the oldest go first, never one your"
-			+ " page keeps (kept for good, featured, a best time, or a fight that filled a log slot). One deleted here stays on"
-			+ " your page.",
-		position = 4,
-		section = encountersSection
+		name = "Space for recordings (MB)",
+		description = WRAP + "How many megabytes of recordings this computer keeps: your encounters and your glimpses, together."
+			+ " Past it, the oldest go first, never one your page keeps (kept for good, featured, a best time, or a fight that"
+			+ " filled a log slot). One deleted here stays on your page.",
+		position = 0,
+		section = recordingsSection
 	)
 	@net.runelite.client.config.Range(min = 20, max = 10000)
 	default int encounterKeepMb()
