@@ -72,6 +72,9 @@ final class EncounterShelf
 		List<String> slots = java.util.Collections.emptyList();
 		/** (update 10, 12/04/2026) the glimpse it is (pet, level, slot, task), or null: an encounter */
 		String glimpse;
+		/** (update 11, 12/06/2026) what else it caught, each {kind, what}: a glimpse's other kinds, an encounter's purple
+		 *  or kill count (Jace: "sure" to showing them on the card as the page's tile does) */
+		List<String[]> marks = java.util.Collections.emptyList();
 
 		/** Whether the page keeps it past its days, for any reason: kept for good, featured, a boss's best, a log slot's. */
 		boolean stays()
@@ -348,6 +351,22 @@ final class EncounterShelf
 		{
 			n.addProperty("glimpse", s.glimpse);
 		}
+		n.remove("marks");
+		if (!s.marks.isEmpty())
+		{
+			com.google.gson.JsonArray ms = new com.google.gson.JsonArray();
+			for (Object m : s.marks)
+			{
+				if (m instanceof java.util.Map)
+				{
+					JsonObject o = new JsonObject();
+					o.addProperty("kind", String.valueOf(((java.util.Map<?, ?>) m).get("kind")));
+					o.addProperty("what", String.valueOf(((java.util.Map<?, ?>) m).get("what")));
+					ms.add(o);
+				}
+			}
+			n.add("marks", ms);
+		}
 		index().add(f.getFileName(), n);
 		dirty = true;
 		return n;
@@ -541,6 +560,18 @@ final class EncounterShelf
 		r.tripEnd = str(e, "tripEnd");
 		r.struck = bool(e, "struck");
 		r.glimpse = str(e, "glimpse");
+		if (e.has("marks") && e.get("marks").isJsonArray())
+		{
+			List<String[]> ms = new java.util.ArrayList<>();
+			for (com.google.gson.JsonElement m : e.getAsJsonArray("marks"))
+			{
+				if (m.isJsonObject() && str(m.getAsJsonObject(), "kind") != null)
+				{
+					ms.add(new String[]{str(m.getAsJsonObject(), "kind"), str(m.getAsJsonObject(), "what")});
+				}
+			}
+			r.marks = ms;
+		}
 		return r;
 	}
 

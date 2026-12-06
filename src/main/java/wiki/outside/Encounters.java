@@ -207,6 +207,8 @@ final class Encounters
 
 	/** the end line's reason for a part split at the length limit (the plugin sends only the last part, the parts joined) */
 	static final String SPLIT = "split: the length limit";
+	/** the end line's reason for a recording at RAID_MOST (a run's starts again at once: runStopped) */
+	static final String TIME_LIMIT = "the time limit";
 
 	/** Encounter Recorder's format these files keep to */
 	static final int FORMAT_VERSION = 6;
@@ -1247,6 +1249,11 @@ final class Encounters
 			case "glimpsed":
 				return true;
 			case "left":
+			// (12/05/2026, Goji Berries' Colosseum run: two hours waiting before Sol, and it never reached his page; the time
+			// limit's end stayed on his computer. Every fight goes up: one cut off by the time limit or a logout goes as a
+			// leaving does, once fought)
+			case TIME_LIMIT:
+			case "logged out or hopped":
 				return fought;
 			default:
 				return false;
@@ -1341,10 +1348,12 @@ final class Encounters
 			{
 				delveStopped = true;
 			}
-			// (a run ended, however: none starts again till they're out of its instance; round six)
+			// (a run ended, however: none starts again till they're out of its instance; round six. Except at the time
+			// limit: the run's still going, so the next tick starts its next recording and the rest of it (Sol Heredit's
+			// fight, 12/05/2026) is kept too)
 			if (run != null)
 			{
-				runStopped = true;
+				runStopped = !TIME_LIMIT.equals(reason);
 				run = null;
 			}
 		}
@@ -1777,7 +1786,7 @@ final class Encounters
 			}
 			if (whole() >= RAID_MOST)
 			{
-				stopAuto("the time limit");
+				stopAuto(TIME_LIMIT);
 				return;
 			}
 		}
@@ -1855,7 +1864,7 @@ final class Encounters
 			}
 			if (raid && whole() >= RAID_MOST)
 			{
-				stopAuto("the time limit");
+				stopAuto(TIME_LIMIT);
 				return;
 			}
 			if (!raid && bossEnds(row))
@@ -2476,7 +2485,7 @@ final class Encounters
 		}
 		if (now >= RAID_MOST)
 		{
-			return "the time limit";
+			return TIME_LIMIT;
 		}
 		if (run.gauntlet && kill >= 0)
 		{
@@ -3630,13 +3639,32 @@ final class Encounters
 	private void mark(String kind, String what)
 	{
 		if (recording == null || what == null || glimpse == null && (GLIMPSE_SLOT.equals(kind) || GLIMPSE_DEATH.equals(kind))
-			|| kind.equals(glimpse) && what.equals(glimpseWhat) || marks.size() >= MARKS_MOST || !marks.add(kind + "\n" + what))
+			|| kind.equals(glimpse) && what.equals(glimpseWhat) || GLIMPSE_DROP.equals(kind) && purpleAlready(marks, glimpse, glimpseWhat, what)
+			|| marks.size() >= MARKS_MOST || !marks.add(kind + "\n" + what))
 		{
 			return;
 		}
 		JsonObject line = emit("mark");
 		line.addProperty("kind", kind);
 		line.addProperty("what", what);
+	}
+
+	/** Whether a big drop is the purple already marked (or the purple glimpse's own): said once, as the purple
+	 *  (12/06/2026: the local world's raid read "a purple +1", the +1 the same scroll as a big drop). */
+	static boolean purpleAlready(java.util.Collection<String> marks, String glimpse, String glimpseWhat, String drop)
+	{
+		if (GLIMPSE_PURPLE.equals(glimpse) && glimpseWhat != null && drop.startsWith(glimpseWhat + " worth "))
+		{
+			return true;
+		}
+		for (String m : marks)
+		{
+			if (m.startsWith(GLIMPSE_PURPLE + "\n") && drop.startsWith(m.substring(GLIMPSE_PURPLE.length() + 1) + " worth "))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// ---- a pet (11/21/2026, round four; Jace: "Pet rolls from bosses/raid loot chests are counted as moments,

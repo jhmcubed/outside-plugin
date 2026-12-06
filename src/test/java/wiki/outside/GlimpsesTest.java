@@ -134,4 +134,33 @@ public class GlimpsesTest
 		assertTrue(MomentCard.words("sburb", s)[1], MomentCard.words("sburb", s)[1].contains("3rd age amulet worth 9.1M"));
 		assertEquals("a big drop", OutsidePanel.glimpseWord("drop"));
 	}
+
+	/** The side tab's card: an encounter's marks as its tile on the page shows them (a purple first, "+n"), a glimpse's
+	 *  other kinds after its own words, every one whole on the hover. */
+	@Test
+	public void theCardsSayTheirMarks()
+	{
+		EncounterShelf.Row raid = new EncounterShelf.Row("a", "Chambers of Xeric", java.time.LocalDateTime.now(), 900, false, true, null, null, null, null);
+		raid.marks = java.util.Arrays.asList(new String[]{"kc", "Chambers of Xeric kc 100"}, new String[]{"purple", "Twisted bow"});
+		javax.swing.JLabel tag = new javax.swing.JLabel("");
+		OutsidePanel.marked(tag, raid, false);
+		assertEquals("a purple +1", tag.getText());
+		assertTrue(tag.getToolTipText(), tag.getToolTipText().contains("a purple: Twisted bow") && tag.getToolTipText().contains("a kill count: Chambers of Xeric kc 100"));
+		EncounterShelf.Row clue = new EncounterShelf.Row("b", "elite clue 412", java.time.LocalDateTime.now(), 7, false, false, null, null, null, null);
+		clue.glimpse = "clue";
+		clue.marks = java.util.Arrays.asList(new String[]{"drop", "3rd age amulet worth 9.1M"}, new String[]{"slot", "3rd age amulet"});
+		tag = new javax.swing.JLabel("glimpse: a clue");
+		OutsidePanel.marked(tag, clue, true);
+		assertEquals("glimpse: a clue +2", tag.getText());
+	}
+
+	/** A raid's purple is also its big drop: said once, as the purple. */
+	@Test
+	public void aPurpleIsntAlsoABigDrop()
+	{
+		java.util.Set<String> marks = new java.util.LinkedHashSet<>(java.util.Collections.singleton("purple\nDexterous prayer scroll"));
+		assertTrue(Encounters.purpleAlready(marks, null, null, "Dexterous prayer scroll worth 14.2M"));
+		assertTrue(Encounters.purpleAlready(java.util.Collections.emptySet(), "purple", "Twisted bow", "Twisted bow worth 1.4B"));
+		assertTrue(!Encounters.purpleAlready(marks, null, null, "Dragon claws worth 40.1M"));
+	}
 }
