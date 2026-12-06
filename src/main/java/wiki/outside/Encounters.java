@@ -1002,7 +1002,7 @@ final class Encounters
 			shotNo = 0;
 		}
 		recording = new EncounterFiles.Writer(gson, () -> host.folder().joinSegment("encounters"), name, LocalDateTime.now());
-		scene = keep != null ? keep : new EncounterScene(client, host::itemLabel, host.otherPlayers());
+		scene = keep != null ? keep : new EncounterScene(client, host::itemLabel, host.otherPlayers(), name);
 		definedNpcs.clear();
 		definedObjects.clear();
 		definedItems.clear();

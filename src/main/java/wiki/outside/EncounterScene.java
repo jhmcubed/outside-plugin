@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.runelite.api.Client;
 import net.runelite.api.DecorativeObject;
 import net.runelite.api.DynamicObject;
@@ -325,6 +326,50 @@ final class EncounterScene
 		int spacing = 1, trackMost = EncounterMoment.TRACK_MOST;
 		/** (11/26/2026) how many times it was made smaller for the client's memory (buildSmaller: 0, as ever) */
 		int smaller;
+		/** (12/06/2026) the fight's kind (its recording's name) and how many times CYCLES apart its frames were taken */
+		String kind;
+		int taken = 1;
+	}
+
+	/**
+	 * (12/06/2026, Jace: "make everything in the ecosystem as efficient and optimal as possible") Frames taken as far apart
+	 * as the last moment of the same kind of fight was built at. A Nex kill took a frame every 2 cycles for the whole
+	 * fight (about 1 ms of the client's thread each: 3 s over a 2-minute kill) and held a 64 MB buffer, then built its
+	 * moment from one frame in 8 of them (the tracks' budget, trackBudget): the other 7 were taken for nothing. So each
+	 * kind's spacing is remembered (this client's run only), the next one's frames are taken that far apart from its
+	 * start, and its build begins there. A build at that spacing with room to spare (its tracks under a quarter of the
+	 * budget) halves it for the next, so a lighter scene comes back to every 2 cycles. The first of each kind is taken as
+	 * ever.
+	 */
+	static final Map<String, Integer> SPACED = new ConcurrentHashMap<>();
+
+	/** The spacing to take a kind's frames at (1: every CYCLES). */
+	static int spacingFor(String kind)
+	{
+		Integer s = kind == null ? null : SPACED.get(kind);
+		return s == null ? 1 : Math.max(1, Math.min(SPACING_MOST, s));
+	}
+
+	/** What a build of a kind at {@code taken} came to ({@code built} apart, its tracks {@code held} of {@code budget}). */
+	static void learned(String kind, int taken, int built, long held, long budget)
+	{
+		if (kind == null)
+		{
+			return;
+		}
+		int next = built;
+		if (built <= taken && held < budget / 4 && built > 1)
+		{
+			next = built / 2;
+		}
+		if (next <= 1)
+		{
+			SPACED.remove(kind);
+		}
+		else
+		{
+			SPACED.put(kind, Math.min(SPACING_MOST, next));
+		}
 	}
 
 	private final Client client;
@@ -374,10 +419,23 @@ final class EncounterScene
 
 	EncounterScene(Client client, Items items, boolean others)
 	{
+		this(client, items, others, null);
+	}
+
+	/** (12/06/2026) with the fight's kind, its frames taken as far apart as its last moment was built at (SPACED) */
+	EncounterScene(Client client, Items items, boolean others, String kind)
+	{
 		this.client = client;
 		this.items = items;
 		this.others = others;
+		this.kind = kind;
+		this.spaced = spacingFor(kind);
+		this.gap = CYCLES * spaced;
 	}
+
+	/** (12/06/2026) the fight's kind and how many times CYCLES apart its frames are taken (SPACED) */
+	private final String kind;
+	private final int spaced;
 
 	// ---- told by the recorder (the client's thread)
 
@@ -704,7 +762,7 @@ final class EncounterScene
 		framesTaken++;
 		// (11/28/2026: a frame never takes more than about 1/SHARE of the client's time: one that cost more puts the next
 		// further off, so a boss that fills the floor with graphics slows the moment's frames, never the game's)
-		gap = Math.max(CYCLES, (int) Math.min(GAP_MOST, (took * SHARE + CYCLE_NANOS - 1) / CYCLE_NANOS));
+		gap = Math.max(CYCLES * spaced, (int) Math.min(GAP_MOST, (took * SHARE + CYCLE_NANOS - 1) / CYCLE_NANOS));
 	}
 
 	/**
@@ -1534,6 +1592,8 @@ final class EncounterScene
 			return none(full ? "the scene's buffer was full" : "no frame of the scene was kept");
 		}
 		Taken t = new Taken();
+		t.kind = kind;
+		t.taken = spaced;
 		if (lootTick >= 0 && "destroyed".equals(window.kind))
 		{
 			// a corpse destroyed for a better chance at the pet (round four, 11/21/2026: Araxxor's "Destroy"): no loot, so
@@ -1965,7 +2025,7 @@ final class EncounterScene
 			// (the anchor's frame alone: one frame, at the anchor's cycle)
 			c0 = c1 = Math.max(c0, Math.min(c1, cycleAt(t.clock, t.anchor, fr)));
 		}
-		Spaced sp = new Spaced(fr, c0, c1, CYCLES);
+		Spaced sp = new Spaced(fr, c0, c1, CYCLES * Math.max(1, t.taken));
 		int ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
 		Frame anchor = sp.at[ka];
 		// the origin: the camera's followed point at the anchor, on the ground under it
@@ -1992,6 +2052,10 @@ final class EncounterScene
 		t.trackBytesBuilt = held;
 		t.trackMost = b.trackMost;
 		t.spacing = sp.cyc / CYCLES;
+		if (!one)
+		{
+			learned(t.kind, Math.max(1, t.taken), t.spacing, held, budget);
+		}
 		if (sp.cyc != CYCLES)
 		{
 			ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
