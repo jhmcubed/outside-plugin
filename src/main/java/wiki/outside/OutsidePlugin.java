@@ -5335,11 +5335,14 @@ public class OutsidePlugin extends Plugin
 			{
 				marks.add((String) p.summary.foe);
 			}
+			long t0 = System.nanoTime();
 			byte[] pic = MomentCard.turning(p.moment, words, address, marks);
 			if (pic.length > MomentCard.MOST)
 			{
 				pic = MomentCard.draw(p.moment, words, address, marks);
 			}
+			// (what it cost, for the log: 12/06/2026, ghillie's hitch at a kill)
+			log.info("outside: {}'s picture: {} KB, drawn in {} ms", p.file, pic.length / 1024, (System.nanoTime() - t0) / 1_000_000);
 			return p.gz.length + p.moment.length + pic.length > FIGHT_MOST || pic.length > MomentCard.MOST ? null : pic;
 		}
 		catch (Throwable ex)
