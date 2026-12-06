@@ -1860,7 +1860,11 @@ final class EncounterScene
 	 *  the loot's, else the fall's; else any. What lay there before (the player's own items set down) is no one's drop. */
 	static int cameFrom(Taken t)
 	{
-		return t.killTick >= 0 ? t.killTick : t.lootTick >= 0 ? t.lootTick : t.fallTick >= 0 ? t.fallTick : Integer.MIN_VALUE;
+		// (a tick early: a frame drawn after the tick's packets, its items landed, but before its GameTick carries the tick
+		// before; Jace's Nex kc 440, 12/06/2026: the drop and the count line on tick 183, the drop first seen on 182's
+		// frame, and named for no one)
+		int at = t.killTick >= 0 ? t.killTick : t.lootTick >= 0 ? t.lootTick : t.fallTick >= 0 ? t.fallTick : Integer.MIN_VALUE + 1;
+		return at - 1;
 	}
 
 	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, java.util.function.IntPredicate outOfMemory)

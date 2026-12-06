@@ -171,10 +171,10 @@ public class GlimpsesTest
 	{
 		EncounterScene.Taken t = new EncounterScene.Taken();
 		t.killTick = 40;
-		assertEquals(40, EncounterScene.cameFrom(t));
+		assertEquals(39, EncounterScene.cameFrom(t));
 		t.killTick = -1;
 		t.fallTick = 12;
-		assertEquals(12, EncounterScene.cameFrom(t));
+		assertEquals(11, EncounterScene.cameFrom(t));
 	}
 
 	/** A raid's purple is also its big drop: said once, as the purple. */
