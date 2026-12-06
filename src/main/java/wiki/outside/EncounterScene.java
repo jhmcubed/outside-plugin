@@ -213,6 +213,9 @@ final class EncounterScene
 		/** the player's own (or their group's): TileItem's ownership, 12/05/2026 (Jace: at a mass Nex, everyone's drops
 		 *  lie on the ground; the moment's picture names only the player's) */
 		boolean own;
+		/** the recording's tick it was first seen on the ground (12/06/2026, Jace, a UIM: the items he'd set down to
+		 *  juggle his inventory were named beside Nex's drop): only what came at or after the moment's event is named */
+		int since;
 	}
 
 	/** One frame: the cycle, the recording's tick, the camera, the models and the items. */
@@ -919,6 +922,7 @@ final class EncounterScene
 							seen.z = -layer.getY();
 							seen.lift = layer.getHeight();
 							seen.own = ownership(it) == TileItem.OWNERSHIP_SELF || ownership(it) == TileItem.OWNERSHIP_GROUP;
+							seen.since = f.tick;
 							itemSeen.put(it, seen);
 						}
 						f.items.add(seen);
@@ -1852,6 +1856,13 @@ final class EncounterScene
 
 	/** The moment, made smaller each time the client's memory runs out (TRY_BUDGET); {@code outOfMemory}, for the
 	 *  tests, the tries that run out as if it had (null: none). Throws the last try's OutOfMemoryError. */
+	/** The tick from which an item on the ground is the moment's own (its drop, the chest's, the fall's): the kill's, else
+	 *  the loot's, else the fall's; else any. What lay there before (the player's own items set down) is no one's drop. */
+	static int cameFrom(Taken t)
+	{
+		return t.killTick >= 0 ? t.killTick : t.lootTick >= 0 ? t.lootTick : t.fallTick >= 0 ? t.fallTick : Integer.MIN_VALUE;
+	}
+
 	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, java.util.function.IntPredicate outOfMemory)
 		throws java.io.IOException
 	{
@@ -1947,6 +1958,7 @@ final class EncounterScene
 		Map<Item, Map<String, Object>> labelOf = new IdentityHashMap<>();
 		Map<String, Map<String, Object>> beamOf = new HashMap<>();
 		double reach = EncounterMoment.REACH * 128.0;
+		int came = cameFrom(t);
 		for (int k = 0; k < count; k++)
 		{
 			Map<String, Item> piles = new LinkedHashMap<>();
@@ -1969,7 +1981,7 @@ final class EncounterScene
 					l.put("id", (double) it.id);
 					l.put("qty", (double) it.qty);
 					l.put("value", (double) it.value);
-					if (it.own)
+					if (it.own && it.since >= came)
 					{
 						l.put("own", true);
 					}

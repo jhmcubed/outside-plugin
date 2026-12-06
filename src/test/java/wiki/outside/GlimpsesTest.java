@@ -154,6 +154,29 @@ public class GlimpsesTest
 		assertEquals("glimpse: a clue +2", tag.getText());
 	}
 
+	/** A raid's card says the raid as players do; anything else keeps its foe. */
+	@Test
+	public void aRaidByItsShortName()
+	{
+		assertEquals("CoX", MomentCard.raidShort("Chambers of Xeric"));
+		assertEquals("ToB", MomentCard.raidShort("Theatre of Blood"));
+		assertEquals("ToA", MomentCard.raidShort("Tombs of Amascut"));
+		assertEquals("TFA", MomentCard.raidShort("The Fractured Archive"));
+		assertNull(MomentCard.raidShort("Vorkath"));
+	}
+
+	/** The ground's names start at the moment's event: what lay there before it (a UIM's juggled items) is no one's drop. */
+	@Test
+	public void theDropIsWhatCameAtTheKill()
+	{
+		EncounterScene.Taken t = new EncounterScene.Taken();
+		t.killTick = 40;
+		assertEquals(40, EncounterScene.cameFrom(t));
+		t.killTick = -1;
+		t.fallTick = 12;
+		assertEquals(12, EncounterScene.cameFrom(t));
+	}
+
 	/** A raid's purple is also its big drop: said once, as the purple. */
 	@Test
 	public void aPurpleIsntAlsoABigDrop()
