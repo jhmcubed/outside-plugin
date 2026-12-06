@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
+import net.runelite.api.TileItem;
 import org.junit.Test;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -283,6 +284,48 @@ public class EncounterMapsTest
 		assertSame(keep, shapes.get("j199"));
 		assertEquals(keep.bytes, (long) (Long) get(s, "bytes"));
 		assertFalse((Boolean) get(s, "full"));
+	}
+
+	/** ghillie's mass Nex kc 451: a full buffer after the kill thins the frames from it on, so the drop nine ticks
+	 *  later still comes, the kill's own frame kept. */
+	@Test
+	public void aFullBufferAfterTheKillThinsRatherThanStops() throws Exception
+	{
+		EncounterScene s = scene();
+		List<EncounterScene.Frame> fs = new ArrayList<>();
+		for (int t = 184; t <= 200; t++)
+		{
+			EncounterScene.Frame f = frame(t, 0);
+			f.bytes = 1000;
+			fs.add(f);
+		}
+		frames(s, fs);
+		set(s, "bufferMost", 8_000L);
+		set(s, "bytes", 17_000L);
+		set(s, "killTick", 190);
+		set(s, "tick", 200);
+		Method trim = EncounterScene.class.getDeclaredMethod("trim");
+		trim.setAccessible(true);
+		trim.invoke(s);
+		assertFalse((Boolean) get(s, "full"));
+		@SuppressWarnings("unchecked")
+		ArrayDeque<EncounterScene.Frame> q = (ArrayDeque<EncounterScene.Frame>) get(s, "frames");
+		assertEquals(190, q.peekFirst().tick);
+		assertEquals(200, q.peekLast().tick);
+		assertTrue((Long) get(s, "bytes") <= 8_000L);
+	}
+
+	/** kc 452: another player's drop beside him isn't his; his own is within 12 tiles; one the client can't say whose,
+	 *  only on his tile or the next. */
+	@Test
+	public void theDropIsOnlyThePlayersOwn()
+	{
+		assertFalse(EncounterScene.ourDrop(TileItem.OWNERSHIP_OTHER, 0, 0));
+		assertTrue(EncounterScene.ourDrop(TileItem.OWNERSHIP_SELF, 5 * 128, 0));
+		assertTrue(EncounterScene.ourDrop(TileItem.OWNERSHIP_GROUP, 0, -12 * 128));
+		assertFalse(EncounterScene.ourDrop(TileItem.OWNERSHIP_SELF, 13 * 128, 0));
+		assertTrue(EncounterScene.ourDrop(TileItem.OWNERSHIP_NONE, 128, 0));
+		assertFalse(EncounterScene.ourDrop(TileItem.OWNERSHIP_NONE, 2 * 128, 0));
 	}
 
 	// ---- the Fractured Archive's rooms

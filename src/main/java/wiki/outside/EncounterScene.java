@@ -574,7 +574,7 @@ final class EncounterScene
 
 	/** An item landed (not one there at the start): the first near the player from a tick before the kill on is the
 	 *  drop. Returns whether it was. */
-	boolean itemLanded(int t, LocalPoint at, int plane)
+	boolean itemLanded(int t, TileItem item, LocalPoint at, int plane)
 	{
 		Player me = client.getLocalPlayer();
 		if (killTick < 0 || dropTick >= 0 || t < killTick - 1 || t > killTick + DROP_WAIT || me == null || at == null)
@@ -582,13 +582,29 @@ final class EncounterScene
 			return false;
 		}
 		LocalPoint p = me.getLocalLocation();
-		if (p == null || plane != me.getWorldLocation().getPlane() || Math.abs(at.getX() - p.getX()) > 12 * 128
-			|| Math.abs(at.getY() - p.getY()) > 12 * 128)
+		if (p == null || plane != me.getWorldLocation().getPlane()
+			|| !ourDrop(item != null ? ownership(item) : TileItem.OWNERSHIP_NONE, at.getX() - p.getX(), at.getY() - p.getY()))
 		{
 			return false;
 		}
 		dropTick = t;
 		return true;
+	}
+
+	/**
+	 * Whether an item landing {@code dx}, {@code dy} (local units) from the player is their drop (12/06/2026, ghillie's
+	 * mass Nex kc 452: another player's bolts, a tile off, were taken for it, and the moment was held before his own drop
+	 * landed): never another's; the player's own (or their group's) within 12 tiles; one the client can't say whose only
+	 * on the player's tile or the next.
+	 */
+	static boolean ourDrop(int ownership, int dx, int dy)
+	{
+		if (ownership == TileItem.OWNERSHIP_OTHER)
+		{
+			return false;
+		}
+		int reach = ownership == TileItem.OWNERSHIP_SELF || ownership == TileItem.OWNERSHIP_GROUP ? 12 : 1;
+		return Math.abs(dx) <= reach * 128 && Math.abs(dy) <= reach * 128;
 	}
 
 	/** The subject died (the last death counts: 11/21/2026, the fall): the still scene taken now, in the place they fell
@@ -739,6 +755,13 @@ final class EncounterScene
 				bytes -= f.bytes;
 				it.remove();
 			}
+			// (still over: the frames from it on thinned, every other one, so the stretch reaches on with fewer frames.
+			// 12/06/2026, ghillie's mass Nex kc 451: the buffer was full nine ticks after the kill, and the drop, landing
+			// then, was never in the moment)
+			while (bytes > bufferMost && thin(lead))
+			{
+				// (each pass halves them)
+			}
 			if (bytes > bufferMost)
 			{
 				// (the anchors' own stretches fill it: the newest stop coming instead)
@@ -792,7 +815,39 @@ final class EncounterScene
 		}
 	}
 
-	/** Whether a frame of tick {@code t} is within a kill's, a death's or the loot's stretch. */
+	/**
+	 * Every other frame from {@code lead} on goes, the first and the newest kept; whether any went. A tick's frames go
+	 * before whole ticks do.
+	 */
+	private boolean thin(int lead)
+	{
+		List<Frame> after = new ArrayList<>();
+		for (Frame f : frames)
+		{
+			if (f.tick >= lead)
+			{
+				after.add(f);
+			}
+		}
+		boolean any = false;
+		for (int pass = 0; pass < 2 && !any; pass++)
+		{
+			for (int i = 1; i < after.size() - 1 && bytes > bufferMost; i += 2)
+			{
+				Frame f = after.get(i);
+				// (the first pass only where the tick keeps another frame)
+				if (pass == 1 || f.tick == after.get(i + 1).tick)
+				{
+					frames.remove(f);
+					bytes -= f.bytes;
+					any = true;
+				}
+			}
+		}
+		return any;
+	}
+
+		/** Whether a frame of tick {@code t} is within a kill's, a death's or the loot's stretch. */
 	private boolean anchored(int t)
 	{
 		return near(t, killTick) || near(t, deathTick) || near(t, lootTick) || near(t, petTick);

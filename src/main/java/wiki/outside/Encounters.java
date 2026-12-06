@@ -3955,7 +3955,7 @@ final class Encounters
 			// (the drop, for the scene moment: the recording holds on till it's landed and a few ticks more; not what a
 			// map's load brings)
 			if (scene != null && client.getGameState() == GameState.LOGGED_IN
-				&& scene.itemLanded(whole(), event.getTile().getLocalLocation(), event.getTile().getPlane())
+				&& scene.itemLanded(whole(), event.getItem(), event.getTile().getLocalLocation(), event.getTile().getPlane())
 				&& "killed".equals(endWhy) && endAt >= 0)
 			{
 				endAt = Math.max(endAt, whole() + AFTER_KILL + 1);
