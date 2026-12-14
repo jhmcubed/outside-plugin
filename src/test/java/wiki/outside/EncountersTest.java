@@ -136,6 +136,8 @@ public class EncountersTest
 		{
 			sources.add(c.source);
 		}
+		// (and the clue casket's, update 11's: read only in a clue glimpse, never as an encounter's loot)
+		sources.remove("a clue casket");
 		assertEquals(new HashSet<>(Arrays.asList("Chambers of Xeric", "Theatre of Blood", "Tombs of Amascut", "The Fractured Archive",
 			"Barrows", "Lunar Chest", "Fortis Colosseum", "Doom of Mokhaiotl")), sources);
 	}
@@ -329,10 +331,13 @@ public class EncountersTest
 			assertTrue(r, Encounters.sendsByItself(r, true, true));
 			assertTrue(r, Encounters.sendsByItself(r, true, false));
 		}
-		assertTrue(Encounters.sendsByItself("left", true, true));
-		assertFalse(Encounters.sendsByItself("left", true, false));
-		for (String r : new String[]{"the fight stopped", "watched NPCs gone", "the time limit", "logged out or hopped",
-			"client closed", "plugin turned off"})
+		// (cut off once fought: goes as a leaving does; 12/05/2026, Goji Berries' Colosseum run)
+		for (String r : new String[]{"left", "the time limit", "logged out or hopped"})
+		{
+			assertTrue(r, Encounters.sendsByItself(r, true, true));
+			assertFalse(r, Encounters.sendsByItself(r, true, false));
+		}
+		for (String r : new String[]{"the fight stopped", "watched NPCs gone", "client closed", "plugin turned off"})
 		{
 			assertFalse(r, Encounters.sendsByItself(r, true, true));
 		}

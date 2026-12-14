@@ -31,6 +31,13 @@ public class AttachTest
 	}
 
 	@Test
+	public void movedToANewName()
+	{
+		Attach a = new Attach("wss://relay.ghillie.workers.dev", "kingdruuu", "k3y-k3y-k3y");
+		assertEquals("https://relay.ghillie.workers.dev/move/kingdruuu?key=k3y-k3y-k3y", a.moveUrl());
+	}
+
+	@Test
 	public void theEncountersRoutes()
 	{
 		Attach a = new Attach("relay.ghillie.workers.dev", "jhmcubed", "k3y-k3y-k3y");

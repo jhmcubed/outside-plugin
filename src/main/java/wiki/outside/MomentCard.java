@@ -60,6 +60,13 @@ final class MomentCard
 	static String[] words(String who, EncounterStrip.Summary s)
 	{
 		String foe = clean(s.foe instanceof String ? (String) s.foe : "a fight");
+		// (a raid by its short name, not the bosses fought in it: 12/06/2026, Jace: "it should probably just say CoX, ToA,
+		// TFA, or ToB")
+		String raid = raidShort(s.label);
+		if (raid != null)
+		{
+			foe = raid;
+		}
 		String name = clean(who);
 		if (s.glimpse != null)
 		{
@@ -71,6 +78,40 @@ final class MomentCard
 					return new String[]{"new collection log slot", line(name, foe)};
 				case "task":
 					return new String[]{"combat task", line(name, foe)};
+				case "drop":
+					return new String[]{"a big drop", line(name, foe)};
+				case "purple":
+					return new String[]{"a purple", line(name, foe)};
+				case "kc":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) kc ([\\d,]+)$").matcher(foe);
+					return m.matches() ? new String[]{"kc " + m.group(2), line(name, m.group(1))} : new String[]{foe, name};
+				}
+				case "clue":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) clue (\\d+)$").matcher(foe);
+					// (its big drop named too, when the casket had one: 12/06/2026, Jace: "you could include big drops for clues")
+					String drop = null;
+					for (Object mk : s.marks)
+					{
+						if (mk instanceof Map && "drop".equals(((Map<?, ?>) mk).get("kind")) && drop == null)
+						{
+							drop = clean(String.valueOf(((Map<?, ?>) mk).get("what")));
+						}
+					}
+					return m.matches() ? new String[]{m.group(1) + " clue", line(name, "number " + m.group(2), drop)} : new String[]{"a clue", line(name, foe, drop)};
+				}
+				case "quest":
+					return new String[]{"quest complete", line(name, foe)};
+				case "diary":
+					return new String[]{"diary complete", line(name, foe)};
+				case "xp":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) (\\d+M xp)$").matcher(foe);
+					return m.matches() ? new String[]{m.group(2), line(name, m.group(1))} : new String[]{foe, name};
+				}
+				case "death":
+					return new String[]{"the subject fell", name};
 				case "level":
 				{
 					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) level (\\d+)$").matcher(foe);
@@ -97,6 +138,14 @@ final class MomentCard
 						}
 					}
 				}
+			}
+		}
+		// (update 11: a purple marked on the raid says so first)
+		for (Object mk : s.marks)
+		{
+			if (mk instanceof Map && "purple".equals(((Map<?, ?>) mk).get("kind")))
+			{
+				return new String[]{"a purple", line(name, foe, clean(String.valueOf(((Map<?, ?>) mk).get("what"))))};
 			}
 		}
 		if (best != null)
@@ -127,6 +176,18 @@ final class MomentCard
 	{
 		String t = s == null ? "" : s.replaceAll("[\\u0000-\\u001f\\u007f]", " ").replaceAll("\\s+", " ").trim();
 		return t.length() > 60 ? t.substring(0, 60) : t;
+	}
+
+	/** A raid's short name, as players say it, from the recording's label (its area), or null: not a raid. */
+	static String raidShort(Object label)
+	{
+		if (!(label instanceof String))
+		{
+			return null;
+		}
+		String l = (String) label;
+		return l.startsWith("Chambers of Xeric") ? "CoX" : l.startsWith("Theatre of Blood") ? "ToB"
+			: l.startsWith("Tombs of Amascut") ? "ToA" : l.startsWith("The Fractured Archive") || l.startsWith("Fractured Archive") ? "TFA" : null;
 	}
 
 	private static String line(String... parts)
@@ -164,7 +225,17 @@ final class MomentCard
 		{
 			try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(file)))
 			{
-				b = readAll(in);
+				// (its size from the gzip's own trailer, so read into one array, not grown and copied: 12/06/2026)
+				int size = file.length >= 18 ? ByteBuffer.wrap(file, file.length - 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() : -1;
+				b = size > 0 && size < (1 << 28) ? readExactly(in, size) : readAll(in);
+			}
+			if (b == null)
+			{
+				// (more than one gzip member, or a trailer that doesn't say: read as it comes)
+				try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(file)))
+				{
+					b = readAll(in);
+				}
 			}
 		}
 		ByteBuffer bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
@@ -201,9 +272,11 @@ final class MomentCard
 		p += 10 * n;
 
 		// the moving dots at the anchor frame
-		List<Float> mx = new ArrayList<>(), my = new ArrayList<>(), mz = new ArrayList<>(), ms = new ArrayList<>();
-		List<Integer> mc = new ArrayList<>();
-		List<Byte> mk = new ArrayList<>();
+		// (unboxed, grown as they fill: 12/06/2026)
+		float[] mx = new float[1024], my = new float[1024], mz = new float[1024], ms = new float[1024];
+		int[] mc = new int[1024];
+		byte[] mk = new byte[1024];
+		int mn = 0;
 		if ((flags & 1) != 0 && p + 8 <= b.length)
 		{
 			int tracks = bb.getInt(p);
@@ -269,12 +342,23 @@ final class MomentCard
 							{
 								continue;
 							}
-							mx.add((float) px[i]);
-							my.add((float) py[i]);
-							mz.add((float) pz[i]);
-							mc.add(col[i]);
-							mk.add(tc);
-							ms.add(big);
+							if (mn == mx.length)
+							{
+								int to = mn * 2;
+								mx = java.util.Arrays.copyOf(mx, to);
+								my = java.util.Arrays.copyOf(my, to);
+								mz = java.util.Arrays.copyOf(mz, to);
+								ms = java.util.Arrays.copyOf(ms, to);
+								mc = java.util.Arrays.copyOf(mc, to);
+								mk = java.util.Arrays.copyOf(mk, to);
+							}
+							mx[mn] = px[i];
+							my[mn] = py[i];
+							mz[mn] = pz[i];
+							mc[mn] = col[i];
+							mk[mn] = tc;
+							ms[mn] = big;
+							mn++;
 						}
 					}
 				}
@@ -292,7 +376,7 @@ final class MomentCard
 				d.chat = image(b, p + 4, l);
 			}
 		}
-		int all = n + mx.size();
+		int all = n + mn;
 		d.n = all;
 		d.x = new float[all];
 		d.y = new float[all];
@@ -306,15 +390,12 @@ final class MomentCard
 		System.arraycopy(still, 0, d.rgb, 0, n);
 		System.arraycopy(sc, 0, d.cls, 0, n);
 		java.util.Arrays.fill(d.size, 0, n, 1f);
-		for (int i = 0; i < mx.size(); i++)
-		{
-			d.x[n + i] = mx.get(i);
-			d.y[n + i] = my.get(i);
-			d.z[n + i] = mz.get(i);
-			d.rgb[n + i] = mc.get(i);
-			d.cls[n + i] = mk.get(i);
-			d.size[n + i] = ms.get(i);
-		}
+		System.arraycopy(mx, 0, d.x, n, mn);
+		System.arraycopy(my, 0, d.y, n, mn);
+		System.arraycopy(mz, 0, d.z, n, mn);
+		System.arraycopy(mc, 0, d.rgb, n, mn);
+		System.arraycopy(mk, 0, d.cls, n, mn);
+		System.arraycopy(ms, 0, d.size, n, mn);
 		return d;
 	}
 
@@ -337,6 +418,17 @@ final class MomentCard
 	private static int unzig(int z)
 	{
 		return (z >>> 1) ^ -(z & 1);
+	}
+
+	private static byte[] readExactly(InputStream in, int size) throws IOException
+	{
+		byte[] out = new byte[size];
+		int at = 0, k;
+		while (at < size && (k = in.read(out, at, size - at)) > 0)
+		{
+			at += k;
+		}
+		return at < size || in.read() >= 0 ? null : out;
 	}
 
 	private static byte[] readAll(InputStream in) throws IOException
@@ -509,9 +601,12 @@ final class MomentCard
 		Dots d = read(moment);
 		d.marks = marks;
 		List<BufferedImage> frames = new ArrayList<>();
+		// (one set of working arrays for every frame: 12/06/2026, ghillie's hitch at a kill; each frame's own came to
+		// about 700 MB for the turn, which the client's memory had to clear)
+		Scratch sc = new Scratch();
 		for (int k = 0; k < TURN_FRAMES; k++)
 		{
-			frames.add(picture(d, words, address, (float) (2 * Math.PI * k / TURN_FRAMES), 1, TURN_CELL));
+			frames.add(picture(d, words, address, (float) (2 * Math.PI * k / TURN_FRAMES), 1, TURN_CELL, sc));
 		}
 		byte[] gif = Gif.write(frames, TURN_DELAY);
 		if (gif.length <= MOST)
@@ -535,6 +630,61 @@ final class MomentCard
 	/** As above, each cell `cell` of the full picture's pixels (2.5 at scale 1: 480 by 252). */
 	static BufferedImage picture(Dots d, String[] words, String address, float turn, int scale, float cell)
 	{
+		return picture(d, words, address, turn, scale, cell, new Scratch());
+	}
+
+	/** The working arrays a picture draws with, kept from one frame of a turn to the next. */
+	static final class Scratch
+	{
+		float[] qx = new float[0], qy = qx, qz = qx, qr = qx, depth = qx, wr = qx, wg = qx, wb = qx, ww = qx;
+		int[] px = new int[0];
+
+		void dots(int n)
+		{
+			if (qx.length < n)
+			{
+				qx = new float[n];
+				qy = new float[n];
+				qz = new float[n];
+				qr = new float[n];
+			}
+		}
+
+		void cells(int n)
+		{
+			if (depth.length != n)
+			{
+				depth = new float[n];
+				wr = new float[n];
+				wg = new float[n];
+				wb = new float[n];
+				ww = new float[n];
+			}
+			else
+			{
+				java.util.Arrays.fill(wr, 0);
+				java.util.Arrays.fill(wg, 0);
+				java.util.Arrays.fill(wb, 0);
+				java.util.Arrays.fill(ww, 0);
+			}
+		}
+
+		int[] px(int n)
+		{
+			if (px.length != n)
+			{
+				px = new int[n];
+			}
+			else
+			{
+				java.util.Arrays.fill(px, 0);
+			}
+			return px;
+		}
+	}
+
+	private static BufferedImage picture(Dots d, String[] words, String address, float turn, int scale, float cell, Scratch sc)
+	{
 		JsonObject meta = d.meta;
 		View v = kept(meta, VH, turn);
 		closer(v, d);
@@ -549,11 +699,13 @@ final class MomentCard
 		}
 		int cw = Math.round(W / cell), ch = Math.round(H / cell);
 		float cx0 = W / 2f, cy0 = VH / 2f - LIFT;
-		float[] depth = new float[cw * ch];
+		sc.cells(cw * ch);
+		float[] depth = sc.depth;
 		java.util.Arrays.fill(depth, Float.MAX_VALUE);
 		// each dot's place on the picture, in cells, and its radius
 		int n = d.n;
-		float[] qx = new float[n], qy = new float[n], qz = new float[n], qr = new float[n];
+		sc.dots(n);
+		float[] qx = sc.qx, qy = sc.qy, qz = sc.qz, qr = sc.qr;
 		for (int i = 0; i < n; i++)
 		{
 			float[] c = v.at(d.x[i], d.y[i], d.z[i]);
@@ -591,7 +743,7 @@ final class MomentCard
 			}
 		}
 		// every dot within that of it, added in by a gaussian across its disc
-		float[] wr = new float[cw * ch], wg = new float[cw * ch], wb = new float[cw * ch], ww = new float[cw * ch];
+		float[] wr = sc.wr, wg = sc.wg, wb = sc.wb, ww = sc.ww;
 		for (int i = 0; i < n; i++)
 		{
 			if (qz[i] <= 0)
@@ -629,7 +781,7 @@ final class MomentCard
 		// the resolve: the weighted colour where enough is covered, by the dither; the edge's fade
 		int pw = cw * scale, ph = ch * scale;
 		BufferedImage img = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
-		int[] px = new int[pw * ph];
+		int[] px = sc.px(pw * ph);
 		float fade = 0.035f * Math.min(cw, ch);
 		for (int y = 0; y < ch; y++)
 		{

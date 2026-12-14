@@ -106,6 +106,47 @@ public class EncounterMemoryTest
 	}
 
 	/**
+	 * (12/06/2026) Frames taken as far apart as the last moment of the same fight was built at: a heavy one teaches its
+	 * kind its spacing, the next is built from there (and holds no more), and a light one at a spacing it didn't need
+	 * brings its kind back to every 2 cycles.
+	 */
+	@Test
+	public void aFightsFramesAreTakenAsFarApartAsItsLastMomentNeeded() throws Exception
+	{
+		EncounterScene.SPACED.clear();
+		assertEquals(1, EncounterScene.spacingFor("Nex"));
+		EncounterScene.Taken t = heavy(60, 16);
+		t.kind = "Nex";
+		EncounterScene.build(t, EncounterMapsTest.base(), 7, 32L << 20);
+		assertTrue(t.spacing > 1);
+		assertEquals(t.spacing, EncounterScene.spacingFor("Nex"));
+		// (the next begins at that spacing: built there, within the budget, never denser)
+		EncounterScene.Taken next = heavy(60, 16);
+		next.kind = "Nex";
+		next.taken = EncounterScene.spacingFor("Nex");
+		EncounterScene.build(next, EncounterMapsTest.base(), 7, 32L << 20);
+		assertEquals(t.spacing, next.spacing);
+		assertTrue(next.trackBytesBuilt <= 32L << 20);
+		// (a light scene taken sparser than it needed (its tracks under a quarter of the budget): its kind back to every 2
+		// cycles, a step at a time)
+		EncounterScene.SPACED.put("Mole", 2);
+		EncounterScene.Taken light = heavy(2, 4);
+		light.kind = "Mole";
+		light.taken = 2;
+		EncounterScene.build(light, EncounterMapsTest.base(), 7, 64L << 20);
+		assertEquals(2, light.spacing);
+		assertTrue(light.trackBytesBuilt < (64L << 20) / 4);
+		assertEquals(1, EncounterScene.spacingFor("Mole"));
+		// (the rule alone)
+		EncounterScene.learned("Zulrah", 1, 4, 30L << 20, 32L << 20);
+		assertEquals(4, EncounterScene.spacingFor("Zulrah"));
+		EncounterScene.learned("Zulrah", 4, 4, 1L << 20, 32L << 20);
+		assertEquals(2, EncounterScene.spacingFor("Zulrah"));
+		EncounterScene.learned(null, 1, 8, 0, 1);
+		EncounterScene.SPACED.clear();
+	}
+
+	/**
 	 * (11/26/2026, Vaerric's two Fractured Archive raids: "it couldn't be made: Java heap space", the same raids his
 	 * teammate's client made moments of) A client short of memory gets a smaller moment, never none: each try that runs
 	 * out lets the next, smaller one begin (the tracks an eighth of the budget and half the still dots; then the anchor's
