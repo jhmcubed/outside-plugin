@@ -15,12 +15,15 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
+import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.materialtabs.MaterialTab;
 import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
+import net.runelite.client.util.ImageUtil;
+import net.runelite.client.util.SwingUtil;
 
 /**
  * The plugin's side tab (11/15/2026). It shows:
@@ -58,6 +61,9 @@ public class OutsidePanel extends PluginPanel
 		void setGround(boolean on);
 
 		void openPage();
+
+		/** The header's buttons (12/07/2026): the Outside Discord, the plugin's code. */
+		void openLink(String url);
 
 		/** "Edit my page" (11/21/2026, update 6; round nine): the page opened as its owner, as the register's button
 		 *  opens it, for 12 hours. */
@@ -98,6 +104,21 @@ public class OutsidePanel extends PluginPanel
 		void friendsOnly(boolean on);
 
 		void copyFriendsLink();
+
+		/** (update 11, 12/05/2026; relay/src/link.ts) "Your characters" opened: the page's links read (GET /link). */
+		void linksOpened();
+
+		/** "Add a character": a one-time code for an alt (POST /link/<main>), copied. */
+		void linkCode();
+
+		/** "Link to my main": the code typed, claimed with this character's own key (POST /link/<alt>&code=). */
+		void linkClaim(String code);
+
+		/** An alt's link shown on both pages, or kept to the two (POST /link/<main>&alt=&shown=). */
+		void linkShown(String alt, boolean shown);
+
+		/** Unlink: an alt from the main's list, or the main from the alt's (DELETE /link/<channel>/<other>). */
+		void unlink(String other);
 
 		void takeDown();
 
@@ -157,6 +178,17 @@ public class OutsidePanel extends PluginPanel
 
 		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
 		void discordTest();
+
+		/** (update 11, 12/05/2026; ghillie: several webhooks, each with its own ticks, as Dink has) the whole list, in
+		 *  order (POST ?discord=1 {hooks}): each a webhook kept as it is ({@link Hook#keep}) or one pasted
+		 *  ({@link Hook#url}), with its ticks; {@code reveal}, the webhook to show whole in the answer, or -1. */
+		void discordHooks(List<Hook> list, int reveal);
+
+		/** "Send a test" to webhook {@code i} (POST ?discord=1&test=1&hook=i). */
+		void discordTest(int i);
+
+		/** The eye: the setting read again with webhook {@code i}'s whole address (GET ?discord=1&reveal=i). */
+		void discordReveal(int i);
 	}
 
 	/** a motion on their page, as the relay lists it */
@@ -173,6 +205,8 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	private static final Color LIME = new Color(0xb9, 0xff, 0x00);
+	/** The header's links (12/07/2026): the Outside Discord's invite (never expires), the plugin's code as the Hub builds it. */
+	static final String DISCORD = "https://discord.gg/GCYzWYwawz", CODE = "https://github.com/jhmcubed/outside-plugin";
 	/** outside.wiki's teal (its pages' --p-teal, #0494aa): a trip's bar in Recent */
 	private static final Color TEAL = new Color(0x04, 0x94, 0xaa);
 	/** (12/03/2026) a best time's mark, and a collection log slot's (the game's own log's orange) */
@@ -216,6 +250,23 @@ public class OutsidePanel extends PluginPanel
 	private final JButton accessButton = new JButton("Make it friends only");
 	private final JPanel friendsLink = new JPanel();
 	private final JLabel accessStatus = small(" ");
+	// (update 11, 12/05/2026: alts under one page)
+	private final JButton linksOpen = new JButton("Your characters");
+	private final JPanel linksBox = new JPanel();
+	private final JPanel linksList = new JPanel();
+	private final JButton linkAdd = new JButton("Add a character");
+	private final JLabel linkCodeLine = small(" ");
+	private final javax.swing.JTextField linkCodeBox = new javax.swing.JTextField();
+	private final JPanel linkClaimRow = new JPanel(new BorderLayout(4, 0));
+	private final JLabel linksLine = small(" ");
+
+	/** One link as the relay tells it: the other character's channel and name, and whether it's shown. */
+	public static final class LinkRow
+	{
+		String channel;
+		String name;
+		boolean shown;
+	}
 	private boolean friends;
 	// (11/16/2026: the page's chat tended on the page, with the plugin alone)
 	private final JLabel tendStatus = small(" ");
@@ -267,6 +318,27 @@ public class OutsidePanel extends PluginPanel
 	private final JButton discordForget = new JButton("Remove");
 	private final JLabel discordLine = small(" ");
 	private boolean discordSet;
+	/** (update 11, 12/05/2026) one of the page's webhooks as the relay tells it: shortened, whole only when the eye asked
+	 *  for it; or, sent back, kept by its place ({@code keep}) or pasted ({@code url}); and its ticks */
+	public static final class Hook
+	{
+		String shortUrl;
+		String url;
+		int keep = -1;
+		boolean all, best = true, slots = true, kept = true, glimpses = true;
+		String broken;
+	}
+
+	/** the webhooks as the relay last said (null: not read yet, or a relay before update 11), and which one the ticks
+	 *  below are of (its place, or the list's size for "a new webhook") */
+	private List<Hook> hookList;
+	private int hookOn;
+	private boolean hookShowing;
+	private boolean hookQuiet;
+	private final javax.swing.JComboBox<String> discordPick = new javax.swing.JComboBox<>();
+	private final JButton discordEye = new JButton(eye(false));
+	private final javax.swing.JTextField discordAddress = new javax.swing.JTextField();
+	static final int HOOKS_MOST = 5;
 
 	public OutsidePanel(Hooks hooks)
 	{
@@ -279,7 +351,16 @@ public class OutsidePanel extends PluginPanel
 		JLabel title = new JLabel("Outside");
 		title.setFont(FontManager.getRunescapeBoldFont());
 		title.setForeground(LIME);
-		col.add(left(title));
+		// (12/07/2026, Jace: "a discord button… and maybe a github button too like the runeprofile plugin has": the title
+		// with the Outside Discord and the plugin's code beside it, as RuneProfile's header has its own)
+		JPanel titleRow = new JPanel(new BorderLayout());
+		titleRow.add(title, BorderLayout.WEST);
+		JPanel links = new JPanel(new GridLayout(1, 2, 4, 0));
+		links.add(linkButton("discord.png", "Help and the community: the Outside Discord", DISCORD));
+		links.add(linkButton("github.png", "Report an issue, or read every line of the plugin", CODE));
+		titleRow.add(links, BorderLayout.EAST);
+		titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height + 4));
+		col.add(titleRow);
 		who.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		col.add(left(who));
 		col.add(Box.createVerticalStrut(8));
@@ -390,6 +471,66 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(friendsLink);
 		accessStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		pageTab.add(left(accessStatus));
+		// (update 11, 12/05/2026: alts under one page; the plan's, docs/hub-submission.md "Update 11"; Jace, 11/22/2026:
+		// private to begin with, a row of names under the main's on its page. One button until it's opened, read then)
+		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(left(heading("Your characters")));
+		pageTab.add(left(note("Link your alts to this page with a one-time code. Each keeps its own page.",
+			"Link your other characters to this one: press Add a character here, then type the code in the alt's own"
+			+ " Outside side tab, under Link to my main, within 10 minutes. Each character keeps its own page and key; the"
+			+ " main's page lists its alts and each alt's links back, only for the links you show. Links start private."
+			+ " Up to 10 alts. Unlink from either side, at once.")));
+		pageTab.add(Box.createVerticalStrut(4));
+		linksOpen.setToolTipText(tip("your alts, or your main, as the relay has them: read when you press it"));
+		linksOpen.addActionListener(e ->
+		{
+			boolean open = !linksBox.isVisible();
+			linksBox.setVisible(open);
+			if (open)
+			{
+				linksLine.setText("reading your links…");
+				hooks.linksOpened();
+			}
+			revalidate();
+		});
+		pageTab.add(wide(linksOpen));
+		linksBox.setLayout(new BoxLayout(linksBox, BoxLayout.Y_AXIS));
+		linksBox.setVisible(false);
+		linksList.setLayout(new BoxLayout(linksList, BoxLayout.Y_AXIS));
+		linksList.setOpaque(false);
+		linksBox.add(linksList);
+		linkAdd.setToolTipText(tip("a code for an alt, copied: type it in the alt's Outside side tab within 10 minutes"));
+		linkAdd.addActionListener(e ->
+		{
+			linksLine.setText("asking for a code…");
+			hooks.linkCode();
+		});
+		linksBox.add(Box.createVerticalStrut(4));
+		linksBox.add(wide(linkAdd));
+		linkCodeLine.setForeground(LIME);
+		linkCodeLine.setVisible(false);
+		linksBox.add(left(linkCodeLine));
+		linkCodeBox.setToolTipText(tip("the code your main's side tab gave, under Add a character"));
+		linkClaimRow.add(linkCodeBox, BorderLayout.CENTER);
+		JButton claim = button("Link to my main", () ->
+		{
+			String c = linkCodeBox.getText().trim();
+			if (c.isEmpty())
+			{
+				linksLine.setText("<html><div style='width:155px'>type the code from your main's side tab</div></html>");
+				return;
+			}
+			linksLine.setText("linking…");
+			hooks.linkClaim(c);
+		});
+		claim.setMargin(new java.awt.Insets(2, 4, 2, 4));
+		linkClaimRow.add(claim, BorderLayout.EAST);
+		linkClaimRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		linksBox.add(Box.createVerticalStrut(4));
+		linksBox.add(linkClaimRow);
+		linksLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		linksBox.add(left(linksLine));
+		pageTab.add(linksBox);
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Field reports with Dink")));
 		pageTab.add(left(note("Using Dink? Paste this on its own line in its Primary Webhook URLs: what you switch on there shows on your page."
@@ -531,8 +672,8 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(left(note("Your boss and raid fights, and glimpses (a pet, a level, a log slot), recorded here. With Put"
 			+ " each on my page, each goes up as it ends, other players' names taken out.",
 			"Your fights at bosses and raids, recorded to this computer tick"
-			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
-			+ " a level, a collection log slot, a combat task) as the plugin's Glimpses settings tick them. With Put each on my"
+			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight ("
+			+ OutsideConfig.GLIMPSE_KINDS_LONG + ") as the plugin's Glimpses settings tick them. With Put each on my"
 			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
 		fightTab.add(Box.createVerticalStrut(6));
 		recordOn.setSelected(hooks.recordingOn());
@@ -581,11 +722,59 @@ public class OutsidePanel extends PluginPanel
 		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
 		discordBox.setVisible(false);
 		discordBox.add(left(note("Posts what's ticked below to your channel, if it's shown to anyone. Paste a webhook (Server Settings,"
-			+ " Integrations, Webhooks): the relay keeps it, and it's never shown again.",
+			+ " Integrations, Webhooks): only the relay keeps it.",
 			"The relay posts each fight's Outside link to your"
 			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
 			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
-			+ " never in RuneLite's settings, and never shown again.")));
+			+ " never in RuneLite's settings. Up to " + HOOKS_MOST + " webhooks, each with its own ticks: its address"
+			+ " shows shortened, the eye shows it whole.")));
+		// (update 11: which webhook the box is of, its address shortened, the eye showing it whole; a new one added from
+		// the list's last line)
+		discordPick.setToolTipText(tip("up to " + HOOKS_MOST + " webhooks, each with its own ticks below: pick one to change its"
+			+ " ticks, or \"a new webhook\" to add one"));
+		discordPick.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		discordPick.setVisible(false);
+		discordPick.addActionListener(e ->
+		{
+			if (!hookQuiet && discordPick.getSelectedIndex() >= 0)
+			{
+				hookOn = discordPick.getSelectedIndex();
+				hookShowing = false;
+				showHook();
+			}
+		});
+		discordBox.add(discordPick);
+		JPanel addressRow = new JPanel(new BorderLayout(4, 0));
+		addressRow.add(discordAddress, BorderLayout.CENTER);
+		// (a field no one types in: the whole address can be selected and copied once the eye shows it)
+		discordAddress.setEditable(false);
+		discordAddress.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 2, 0, 2));
+		discordAddress.setFont(FontManager.getRunescapeSmallFont());
+		discordAddress.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		discordAddress.setOpaque(false);
+		discordEye.setMargin(new java.awt.Insets(0, 4, 0, 4));
+		discordEye.setToolTipText(tip("show the whole address, or shorten it again"));
+		discordEye.addActionListener(e ->
+		{
+			if (hookList == null || hookOn >= hookList.size())
+			{
+				return;
+			}
+			if (hookShowing || hookList.get(hookOn).url != null)
+			{
+				hookShowing = !hookShowing;
+				showHook();
+				return;
+			}
+			hookShowing = true;
+			discordLine.setText("reading the address…");
+			hooks.discordReveal(hookOn);
+		});
+		addressRow.add(discordEye, BorderLayout.EAST);
+		addressRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		addressRow.setVisible(false);
+		discordAddress.putClientProperty("row", addressRow);
+		discordBox.add(addressRow);
 		discordHook.setToolTipText(tip("a Discord webhook: https://discord.com/api/webhooks/…"));
 		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordBox.add(discordHook);
@@ -600,7 +789,8 @@ public class OutsidePanel extends PluginPanel
 		discordSlots.setToolTipText(tip("a fight that added to your collection log"));
 		discordKept.setToolTipText(tip("a fight you keep for good on your page"));
 		discordAll.setToolTipText(tip("every fight that goes up, shown to anyone"));
-		discordGlimpses.setToolTipText(tip("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone"));
+		discordGlimpses.setToolTipText(tip("each glimpse that goes up (" + OutsideConfig.GLIMPSE_KINDS + "), shown to anyone,"
+			+ " and an encounter marked with one (a purple, a kill count)"));
 		// (Save a row of its own, then Send a test and Remove side by side: three in a row were cut to "Send..." and
 		// "Remo..." in the tab's width; 12/05/2026, the local world's test of update 10)
 		JPanel saveRow = new JPanel(new GridLayout(1, 1));
@@ -617,6 +807,11 @@ public class OutsidePanel extends PluginPanel
 		discordTest.addActionListener(e ->
 		{
 			discordLine.setText("sending a test…");
+			if (hookList != null)
+			{
+				hooks.discordTest(hookOn);
+				return;
+			}
 			hooks.discordTest();
 		});
 		discordRow.add(discordTest);
@@ -625,6 +820,17 @@ public class OutsidePanel extends PluginPanel
 		discordForget.addActionListener(e ->
 		{
 			discordLine.setText("taking it off…");
+			if (hookList != null)
+			{
+				List<Hook> list = sendBack();
+				if (hookOn < list.size())
+				{
+					list.remove(hookOn);
+				}
+				hookOn = Math.max(0, Math.min(hookOn, list.size() - 1));
+				hooks.discordHooks(list, -1);
+				return;
+			}
 			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
 		});
 		discordRow.add(discordForget);
@@ -635,7 +841,9 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(discordBox);
 		fightTab.add(Box.createVerticalStrut(12));
 		JPanel fightHead = new JPanel(new BorderLayout());
-		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
+		// (12/06/2026, Jace: "it's kind of weird to see the section be called your encounters, and then upon switching the
+		// subsection to glimpses...": one word for both kinds, whichever view is picked)
+		fightHead.add(heading("Your recordings"), BorderLayout.WEST);
 		JButton fightAgain = new JButton("Refresh");
 		fightAgain.setToolTipText(tip("read the list again, and what's on your page"));
 		fightAgain.addActionListener(e -> hooks.encountersShown());
@@ -672,7 +880,7 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(fightList);
 		fightTab.add(Box.createVerticalStrut(8));
 		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
-		MaterialTab fightsTab = new MaterialTab("Encounters", tabs, fightTab);
+		MaterialTab fightsTab = new MaterialTab("Recordings", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
 		{
 			hooks.encountersShown();
@@ -1220,11 +1428,91 @@ public class OutsidePanel extends PluginPanel
 		});
 	}
 
+	/** (update 11) the page's links as the relay has them: its main ({@code main}, an alt's) or its alts; or, with both
+	 *  null, only {@code words}. {@code code}: a code just given, and its minutes. */
+	public void links(LinkRow main, List<LinkRow> alts, int most, String code, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (main != null || alts != null)
+			{
+				linksList.removeAll();
+				if (main != null)
+				{
+					JPanel row = new JPanel(new BorderLayout(4, 0));
+					row.setOpaque(false);
+					JLabel l = small("<html><div style='width:120px'>an alt of " + esc(main.name) + (main.shown ? "" : " (private)") + "</div></html>");
+					l.setToolTipText(tip(main.shown ? "both pages show the link: your main chooses" : "only you see the link: your main chooses whether the pages show it"));
+					row.add(l, BorderLayout.CENTER);
+					row.add(unlinkButton(main.channel, "unlink from " + main.name + ": both pages forget it at once"), BorderLayout.EAST);
+					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					linksList.add(row);
+				}
+				for (LinkRow a : alts != null ? alts : java.util.Collections.<LinkRow>emptyList())
+				{
+					JPanel row = new JPanel(new BorderLayout(4, 0));
+					row.setOpaque(false);
+					javax.swing.JCheckBox shown = new javax.swing.JCheckBox(a.name, a.shown);
+					shown.setToolTipText(tip("ticked: your page lists " + a.name + ", and theirs links back; unticked: only you see it"));
+					shown.addActionListener(e ->
+					{
+						linksLine.setText("saving…");
+						hooks.linkShown(a.channel, shown.isSelected());
+					});
+					row.add(shown, BorderLayout.CENTER);
+					row.add(unlinkButton(a.channel, "unlink " + a.name + ": both pages forget it at once"), BorderLayout.EAST);
+					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					linksList.add(row);
+				}
+				boolean alt = main != null, full = alts != null && alts.size() >= most;
+				// (its row with it: an alt has no Add a character, and no gap where it was)
+				linkAdd.getParent().setVisible(!alt);
+				linkAdd.setEnabled(!full);
+				// (a main can't be an alt: the box to claim a code only while there's nothing linked)
+				linkClaimRow.setVisible(!alt && (alts == null || alts.isEmpty()));
+			}
+			if (code != null)
+			{
+				linkCodeLine.setText("<html><div style='width:155px'>" + esc(code) + "</div></html>");
+				linkCodeLine.setVisible(true);
+			}
+			else if (main != null || alts != null)
+			{
+				linkCodeLine.setVisible(false);
+			}
+			String line = words != null ? words : main != null ? "linked to your main"
+				: alts != null && !alts.isEmpty() ? alts.size() + " of " + most + " alts: ticked ones show on the pages" : "no characters linked";
+			linksLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
+			revalidate();
+			repaint();
+		});
+	}
+
+	private JButton unlinkButton(String other, String why)
+	{
+		JButton x = button("x", () ->
+		{
+			linksLine.setText("unlinking…");
+			hooks.unlink(other);
+		});
+		// (the game's own font has no ✕: a system font's, as the goals' list does)
+		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
+		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
+		x.setToolTipText(tip(why));
+		return x;
+	}
+
 	/** "Save", or a tick: the webhook only when one's pasted and Save pressed, cleared from the box at once. */
 	private void saveDiscord(boolean withHook)
 	{
 		String hook = withHook ? new String(discordHook.getPassword()).trim() : null;
 		discordHook.setText("");
+		if (hookList != null)
+		{
+			saveHooks(hook);
+			return;
+		}
 		if (withHook && hook.isEmpty())
 		{
 			hook = null;
@@ -1267,6 +1555,156 @@ public class OutsidePanel extends PluginPanel
 			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
 			revalidate();
 		});
+	}
+
+	/** (update 11) the webhooks as the relay has them (each shortened; the one asked for whole), and how many fights went;
+	 *  {@code words} the line under them, or null for what the webhook picked says. */
+	public void discordHooks(List<Hook> list, int posted, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			hookList = list;
+			hookOn = Math.max(0, Math.min(hookOn, list.size()));
+			hookShowing &= hookOn < list.size() && list.get(hookOn).url != null;
+			discordSet = !list.isEmpty();
+			hookQuiet = true;
+			discordPick.removeAllItems();
+			for (int i = 0; i < list.size(); i++)
+			{
+				discordPick.addItem("Webhook " + (i + 1) + (list.get(i).broken != null ? " (stopped)" : ""));
+			}
+			if (list.size() < HOOKS_MOST)
+			{
+				discordPick.addItem(list.isEmpty() ? "A webhook" : "A new webhook");
+			}
+			discordPick.setSelectedIndex(Math.min(hookOn, discordPick.getItemCount() - 1));
+			hookQuiet = false;
+			// (no webhook yet: the list stays out of the way, as update 10's box looked)
+			discordPick.setVisible(!list.isEmpty());
+			for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+			{
+				c.setEnabled(true);
+			}
+			showHook();
+			if (words != null)
+			{
+				discordLine.setText("<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			}
+			else if (hookOn < list.size())
+			{
+				Hook h = list.get(hookOn);
+				discordLine.setText("<html><div style='width:155px'>" + esc(h.broken != null ? "stopped: " + h.broken + ". Paste a new webhook to start again."
+					: "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")) + "</div></html>");
+			}
+			else
+			{
+				discordLine.setText("<html><div style='width:155px'>" + esc(list.isEmpty() ? "no webhook set: nothing's posted"
+					: "paste another webhook, tick what goes to it and Save") + "</div></html>");
+			}
+			revalidate();
+		});
+	}
+
+	/** The webhook picked: its address (shortened, or whole with the eye), its ticks, and what its buttons do. */
+	private void showHook()
+	{
+		boolean set = hookOn < hookList.size();
+		Hook h = set ? hookList.get(hookOn) : new Hook();
+		((java.awt.Component) discordAddress.getClientProperty("row")).setVisible(set);
+		discordAddress.setText(set ? hookShowing && h.url != null ? h.url : h.shortUrl : "");
+		discordAddress.setCaretPosition(0);
+		discordAddress.setToolTipText(set ? tip("the webhook's address: the eye shows it whole") : null);
+		discordEye.setIcon(eye(hookShowing));
+		discordAll.setSelected(h.all);
+		discordBest.setSelected(h.best);
+		discordSlots.setSelected(h.slots);
+		discordKept.setSelected(h.kept);
+		discordGlimpses.setSelected(h.glimpses);
+		discordTest.setEnabled(set);
+		discordForget.setEnabled(set);
+		// (the paste box only for a new webhook: beside a saved one's address it read as a second address, eye and all,
+		// in the local world's test, 12/05/2026. A saved one's address is changed by removing it and adding the new one)
+		discordHook.setVisible(!set);
+		discordHook.setText("");
+		revalidate();
+	}
+
+	/** The eye button's picture, drawn (no font in RuneLite has one): open, or struck through once the address shows. */
+	private static javax.swing.Icon eye(boolean struck)
+	{
+		java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = im.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setColor(ColorScheme.LIGHT_GRAY_COLOR);
+		g.setStroke(new java.awt.BasicStroke(1.3f));
+		java.awt.geom.Path2D lid = new java.awt.geom.Path2D.Double();
+		lid.moveTo(1, 6);
+		lid.quadTo(8, -2, 15, 6);
+		lid.quadTo(8, 14, 1, 6);
+		g.draw(lid);
+		g.fillOval(5, 3, 6, 6);
+		if (struck)
+		{
+			g.drawLine(2, 11, 14, 1);
+		}
+		g.dispose();
+		return new javax.swing.ImageIcon(im);
+	}
+
+	/** The list as it stands, each webhook kept by its place, for sending back changed. */
+	private List<Hook> sendBack()
+	{
+		List<Hook> list = new java.util.ArrayList<>();
+		for (int i = 0; i < hookList.size(); i++)
+		{
+			Hook was = hookList.get(i), h = new Hook();
+			h.keep = i;
+			h.all = was.all;
+			h.best = was.best;
+			h.slots = was.slots;
+			h.kept = was.kept;
+			h.glimpses = was.glimpses;
+			list.add(h);
+		}
+		return list;
+	}
+
+	/** "Save", or a tick: the webhook picked changed (a new address when one's pasted), or the new one added. */
+	private void saveHooks(String pasted)
+	{
+		boolean adding = hookOn >= hookList.size();
+		if (adding && (pasted == null || pasted.isEmpty()))
+		{
+			// (a tick on "a new webhook" waits for its address and Save)
+			if (pasted != null)
+			{
+				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
+			}
+			return;
+		}
+		List<Hook> list = sendBack();
+		Hook h;
+		if (adding)
+		{
+			h = new Hook();
+			list.add(h);
+		}
+		else
+		{
+			h = list.get(hookOn);
+		}
+		if (pasted != null && !pasted.isEmpty())
+		{
+			h.keep = -1;
+			h.url = pasted;
+		}
+		h.all = discordAll.isSelected();
+		h.best = discordBest.isSelected();
+		h.slots = discordSlots.isSelected();
+		h.kept = discordKept.isSelected();
+		h.glimpses = discordGlimpses.isSelected();
+		discordLine.setText("saving…");
+		hooks.discordHooks(list, -1);
 	}
 
 	/** A put under way (its button waits), or done. */
@@ -1453,6 +1891,34 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	/** A glimpse's kind in words. */
+	/** A card's marks on its tag: a glimpse's other kinds as "+n" after its own words; an encounter's first (a purple
+	 *  first) and "+n" for the rest; each kind once, and every mark whole on the hover. */
+	static void marked(JLabel tag, EncounterShelf.Row r, boolean glimpse)
+	{
+		java.util.List<String> kinds = new java.util.ArrayList<>();
+		StringBuilder said = new StringBuilder();
+		for (String[] m : r.marks)
+		{
+			if (glimpse && m[0].equals(r.glimpse))
+			{
+				continue;
+			}
+			String word = glimpseWord(m[0]);
+			if (!kinds.contains(word))
+			{
+				kinds.add("purple".equals(m[0]) ? 0 : kinds.size(), word);
+			}
+			said.append(said.length() > 0 ? ", " : "").append(word).append(m[1] == null ? "" : ": " + m[1]);
+		}
+		if (kinds.isEmpty())
+		{
+			return;
+		}
+		int more = glimpse ? kinds.size() : kinds.size() - 1;
+		tag.setText((glimpse ? tag.getText() : kinds.get(0)) + (more > 0 ? " +" + more : ""));
+		tag.setToolTipText(tip("Also in it: " + said + "."));
+	}
+
 	static String glimpseWord(String kind)
 	{
 		switch (kind)
@@ -1465,6 +1931,22 @@ public class OutsidePanel extends PluginPanel
 				return "a log slot";
 			case "task":
 				return "a combat task";
+			case "drop":
+				return "a big drop";
+			case "purple":
+				return "a purple";
+			case "kc":
+				return "a kill count";
+			case "clue":
+				return "a clue";
+			case "quest":
+				return "a quest";
+			case "diary":
+				return "a diary";
+			case "xp":
+				return "experience";
+			case "death":
+				return "a death";
 			default:
 				return kind;
 		}
@@ -1717,10 +2199,19 @@ public class OutsidePanel extends PluginPanel
 			// world's test of update 10)
 			glimpseMark = small("glimpse: " + glimpseWord(r.glimpse));
 			glimpseMark.setForeground(GLIMPSE);
+			marked(glimpseMark, r, true);
 			box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, GLIMPSE),
 				BorderFactory.createEmptyBorder(4, 4, 6, 6)));
 		}
-		else
+		else if (!r.marks.isEmpty())
+		{
+			// (an encounter's marks, as its tile on the page: a purple first, else the first, "+n" for the rest, every one
+			// whole on the hover; 12/06/2026, Jace: "sure")
+			glimpseMark = small("");
+			glimpseMark.setForeground(GLIMPSE);
+			marked(glimpseMark, r, false);
+		}
+		if (r.glimpse == null)
 		if (r.died || r.killed)
 		{
 			JLabel how = small(r.died ? " · died" : " · killed");
@@ -2073,6 +2564,20 @@ public class OutsidePanel extends PluginPanel
 	{
 		JButton b = new JButton(t);
 		b.addActionListener(e -> r.run());
+		return b;
+	}
+
+	/** A header button: its logo (white, 16 px, Simple Icons' mark), dimmed till it's pointed at, as RuneLite's own are. */
+	private JButton linkButton(String picture, String tip, String url)
+	{
+		java.awt.image.BufferedImage im = ImageUtil.loadImageResource(OutsidePanel.class, picture);
+		ImageIcon lit = new ImageIcon(im), dim = new ImageIcon(ImageUtil.alphaOffset(im, 0.55f));
+		JButton b = new JButton(dim);
+		SwingUtil.removeButtonDecorations(b);
+		b.setRolloverIcon(lit);
+		b.setToolTipText(tip);
+		b.setPreferredSize(new Dimension(22, 22));
+		b.addActionListener(e -> hooks.openLink(url));
 		return b;
 	}
 

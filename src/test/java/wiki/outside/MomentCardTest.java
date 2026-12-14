@@ -120,8 +120,11 @@ public class MomentCardTest
 		{
 			marks.addAll(java.util.Arrays.asList(System.getenv("MOMENT_CARD_MARKS").split("\\|")));
 		}
-		byte[] gif = MomentCard.turning(Files.readAllBytes(new File(file).toPath()), words, "outside.wiki/sburb", marks);
-		System.out.println("turned in " + (System.nanoTime() - t0) / 1_000_000 + " ms, " + gif.length + " bytes");
+		byte[] raw = Files.readAllBytes(new File(file).toPath());
+		long a0 = allocated();
+		byte[] gif = MomentCard.turning(raw, words, "outside.wiki/sburb", marks);
+		System.out.println("turned in " + (System.nanoTime() - t0) / 1_000_000 + " ms, " + gif.length + " bytes, "
+			+ (allocated() - a0) / (1 << 20) + " MB allocated");
 		if (out != null)
 		{
 			Files.write(new File(out.replace(".png", ".gif")).toPath(), gif);
@@ -136,5 +139,54 @@ public class MomentCardTest
 			b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
 		}
 		return b;
+	}
+
+	/** The GIF's own LZW (12/06/2026, written here for the client's memory): every frame read back by the JDK's reader
+	 *  pixel for pixel, through a noisy frame (the table filled and cleared many times) and a plain one. */
+	@Test
+	public void theGifReadsBackExactly() throws Exception
+	{
+		java.util.Random rnd = new java.util.Random(7);
+		int[] colours = new int[200];
+		for (int i = 0; i < colours.length; i++)
+		{
+			colours[i] = (rnd.nextInt(32) << 3 | 4) << 16 | (rnd.nextInt(32) << 3 | 4) << 8 | (rnd.nextInt(32) << 3 | 4);
+		}
+		java.util.List<BufferedImage> frames = new java.util.ArrayList<>();
+		for (int k = 0; k < 3; k++)
+		{
+			BufferedImage f = new BufferedImage(401, 211, BufferedImage.TYPE_INT_RGB);
+			for (int y = 0; y < f.getHeight(); y++)
+			{
+				for (int x = 0; x < f.getWidth(); x++)
+				{
+					f.setRGB(x, y, k == 1 ? colours[(x / 7 + y / 5) % 3] : colours[rnd.nextInt(colours.length)]);
+				}
+			}
+			frames.add(f);
+		}
+		byte[] gif = Gif.write(frames, 8);
+		javax.imageio.ImageReader r = ImageIO.getImageReadersByFormatName("gif").next();
+		r.setInput(ImageIO.createImageInputStream(new ByteArrayInputStream(gif)));
+		assertEquals(3, r.getNumImages(true));
+		for (int k = 0; k < 3; k++)
+		{
+			BufferedImage back = r.read(k);
+			for (int y = 0; y < 211; y++)
+			{
+				for (int x = 0; x < 401; x++)
+				{
+					assertEquals("frame " + k + " at " + x + "," + y, frames.get(k).getRGB(x, y) & 0xffffff, back.getRGB(x, y) & 0xffffff);
+				}
+			}
+		}
+	}
+
+	/** This thread's bytes allocated so far (the JDK's own count), -1 where it can't say. */
+	static long allocated()
+	{
+		java.lang.management.ThreadMXBean b = java.lang.management.ManagementFactory.getThreadMXBean();
+		return b instanceof com.sun.management.ThreadMXBean
+			? ((com.sun.management.ThreadMXBean) b).getThreadAllocatedBytes(Thread.currentThread().getId()) : -1;
 	}
 }

@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.runelite.api.Client;
 import net.runelite.api.DecorativeObject;
 import net.runelite.api.DynamicObject;
@@ -213,6 +214,9 @@ final class EncounterScene
 		/** the player's own (or their group's): TileItem's ownership, 12/05/2026 (Jace: at a mass Nex, everyone's drops
 		 *  lie on the ground; the moment's picture names only the player's) */
 		boolean own;
+		/** the recording's tick it was first seen on the ground (12/06/2026, Jace, a UIM: the items he'd set down to
+		 *  juggle his inventory were named beside Nex's drop): only what came at or after the moment's event is named */
+		int since;
 	}
 
 	/** One frame: the cycle, the recording's tick, the camera, the models and the items. */
@@ -322,6 +326,50 @@ final class EncounterScene
 		int spacing = 1, trackMost = EncounterMoment.TRACK_MOST;
 		/** (11/26/2026) how many times it was made smaller for the client's memory (buildSmaller: 0, as ever) */
 		int smaller;
+		/** (12/06/2026) the fight's kind (its recording's name) and how many times CYCLES apart its frames were taken */
+		String kind;
+		int taken = 1;
+	}
+
+	/**
+	 * (12/06/2026, Jace: "make everything in the ecosystem as efficient and optimal as possible") Frames taken as far apart
+	 * as the last moment of the same kind of fight was built at. A Nex kill took a frame every 2 cycles for the whole
+	 * fight (about 1 ms of the client's thread each: 3 s over a 2-minute kill) and held a 64 MB buffer, then built its
+	 * moment from one frame in 8 of them (the tracks' budget, trackBudget): the other 7 were taken for nothing. So each
+	 * kind's spacing is remembered (this client's run only), the next one's frames are taken that far apart from its
+	 * start, and its build begins there. A build at that spacing with room to spare (its tracks under a quarter of the
+	 * budget) halves it for the next, so a lighter scene comes back to every 2 cycles. The first of each kind is taken as
+	 * ever.
+	 */
+	static final Map<String, Integer> SPACED = new ConcurrentHashMap<>();
+
+	/** The spacing to take a kind's frames at (1: every CYCLES). */
+	static int spacingFor(String kind)
+	{
+		Integer s = kind == null ? null : SPACED.get(kind);
+		return s == null ? 1 : Math.max(1, Math.min(SPACING_MOST, s));
+	}
+
+	/** What a build of a kind at {@code taken} came to ({@code built} apart, its tracks {@code held} of {@code budget}). */
+	static void learned(String kind, int taken, int built, long held, long budget)
+	{
+		if (kind == null)
+		{
+			return;
+		}
+		int next = built;
+		if (built <= taken && held < budget / 4 && built > 1)
+		{
+			next = built / 2;
+		}
+		if (next <= 1)
+		{
+			SPACED.remove(kind);
+		}
+		else
+		{
+			SPACED.put(kind, Math.min(SPACING_MOST, next));
+		}
 	}
 
 	private final Client client;
@@ -371,10 +419,23 @@ final class EncounterScene
 
 	EncounterScene(Client client, Items items, boolean others)
 	{
+		this(client, items, others, null);
+	}
+
+	/** (12/06/2026) with the fight's kind, its frames taken as far apart as its last moment was built at (SPACED) */
+	EncounterScene(Client client, Items items, boolean others, String kind)
+	{
 		this.client = client;
 		this.items = items;
 		this.others = others;
+		this.kind = kind;
+		this.spaced = spacingFor(kind);
+		this.gap = CYCLES * spaced;
 	}
+
+	/** (12/06/2026) the fight's kind and how many times CYCLES apart its frames are taken (SPACED) */
+	private final String kind;
+	private final int spaced;
 
 	// ---- told by the recorder (the client's thread)
 
@@ -571,7 +632,7 @@ final class EncounterScene
 
 	/** An item landed (not one there at the start): the first near the player from a tick before the kill on is the
 	 *  drop. Returns whether it was. */
-	boolean itemLanded(int t, LocalPoint at, int plane)
+	boolean itemLanded(int t, TileItem item, LocalPoint at, int plane)
 	{
 		Player me = client.getLocalPlayer();
 		if (killTick < 0 || dropTick >= 0 || t < killTick - 1 || t > killTick + DROP_WAIT || me == null || at == null)
@@ -579,13 +640,29 @@ final class EncounterScene
 			return false;
 		}
 		LocalPoint p = me.getLocalLocation();
-		if (p == null || plane != me.getWorldLocation().getPlane() || Math.abs(at.getX() - p.getX()) > 12 * 128
-			|| Math.abs(at.getY() - p.getY()) > 12 * 128)
+		if (p == null || plane != me.getWorldLocation().getPlane()
+			|| !ourDrop(item != null ? ownership(item) : TileItem.OWNERSHIP_NONE, at.getX() - p.getX(), at.getY() - p.getY()))
 		{
 			return false;
 		}
 		dropTick = t;
 		return true;
+	}
+
+	/**
+	 * Whether an item landing {@code dx}, {@code dy} (local units) from the player is their drop (12/06/2026, ghillie's
+	 * mass Nex kc 452: another player's bolts, a tile off, were taken for it, and the moment was held before his own drop
+	 * landed): never another's; the player's own (or their group's) within 12 tiles; one the client can't say whose only
+	 * on the player's tile or the next.
+	 */
+	static boolean ourDrop(int ownership, int dx, int dy)
+	{
+		if (ownership == TileItem.OWNERSHIP_OTHER)
+		{
+			return false;
+		}
+		int reach = ownership == TileItem.OWNERSHIP_SELF || ownership == TileItem.OWNERSHIP_GROUP ? 12 : 1;
+		return Math.abs(dx) <= reach * 128 && Math.abs(dy) <= reach * 128;
 	}
 
 	/** The subject died (the last death counts: 11/21/2026, the fall): the still scene taken now, in the place they fell
@@ -685,7 +762,7 @@ final class EncounterScene
 		framesTaken++;
 		// (11/28/2026: a frame never takes more than about 1/SHARE of the client's time: one that cost more puts the next
 		// further off, so a boss that fills the floor with graphics slows the moment's frames, never the game's)
-		gap = Math.max(CYCLES, (int) Math.min(GAP_MOST, (took * SHARE + CYCLE_NANOS - 1) / CYCLE_NANOS));
+		gap = Math.max(CYCLES * spaced, (int) Math.min(GAP_MOST, (took * SHARE + CYCLE_NANOS - 1) / CYCLE_NANOS));
 	}
 
 	/**
@@ -735,6 +812,13 @@ final class EncounterScene
 				}
 				bytes -= f.bytes;
 				it.remove();
+			}
+			// (still over: the frames from it on thinned, every other one, so the stretch reaches on with fewer frames.
+			// 12/06/2026, ghillie's mass Nex kc 451: the buffer was full nine ticks after the kill, and the drop, landing
+			// then, was never in the moment)
+			while (bytes > bufferMost && thin(lead))
+			{
+				// (each pass halves them)
 			}
 			if (bytes > bufferMost)
 			{
@@ -789,7 +873,39 @@ final class EncounterScene
 		}
 	}
 
-	/** Whether a frame of tick {@code t} is within a kill's, a death's or the loot's stretch. */
+	/**
+	 * Every other frame from {@code lead} on goes, the first and the newest kept; whether any went. A tick's frames go
+	 * before whole ticks do.
+	 */
+	private boolean thin(int lead)
+	{
+		List<Frame> after = new ArrayList<>();
+		for (Frame f : frames)
+		{
+			if (f.tick >= lead)
+			{
+				after.add(f);
+			}
+		}
+		boolean any = false;
+		for (int pass = 0; pass < 2 && !any; pass++)
+		{
+			for (int i = 1; i < after.size() - 1 && bytes > bufferMost; i += 2)
+			{
+				Frame f = after.get(i);
+				// (the first pass only where the tick keeps another frame)
+				if (pass == 1 || f.tick == after.get(i + 1).tick)
+				{
+					frames.remove(f);
+					bytes -= f.bytes;
+					any = true;
+				}
+			}
+		}
+		return any;
+	}
+
+		/** Whether a frame of tick {@code t} is within a kill's, a death's or the loot's stretch. */
 	private boolean anchored(int t)
 	{
 		return near(t, killTick) || near(t, deathTick) || near(t, lootTick) || near(t, petTick);
@@ -919,6 +1035,7 @@ final class EncounterScene
 							seen.z = -layer.getY();
 							seen.lift = layer.getHeight();
 							seen.own = ownership(it) == TileItem.OWNERSHIP_SELF || ownership(it) == TileItem.OWNERSHIP_GROUP;
+							seen.since = f.tick;
 							itemSeen.put(it, seen);
 						}
 						f.items.add(seen);
@@ -1475,6 +1592,8 @@ final class EncounterScene
 			return none(full ? "the scene's buffer was full" : "no frame of the scene was kept");
 		}
 		Taken t = new Taken();
+		t.kind = kind;
+		t.taken = spaced;
 		if (lootTick >= 0 && "destroyed".equals(window.kind))
 		{
 			// a corpse destroyed for a better chance at the pet (round four, 11/21/2026: Araxxor's "Destroy"): no loot, so
@@ -1852,6 +1971,17 @@ final class EncounterScene
 
 	/** The moment, made smaller each time the client's memory runs out (TRY_BUDGET); {@code outOfMemory}, for the
 	 *  tests, the tries that run out as if it had (null: none). Throws the last try's OutOfMemoryError. */
+	/** The tick from which an item on the ground is the moment's own (its drop, the chest's, the fall's): the kill's, else
+	 *  the loot's, else the fall's; else any. What lay there before (the player's own items set down) is no one's drop. */
+	static int cameFrom(Taken t)
+	{
+		// (a tick early: a frame drawn after the tick's packets, its items landed, but before its GameTick carries the tick
+		// before; Jace's Nex kc 440, 12/06/2026: the drop and the count line on tick 183, the drop first seen on 182's
+		// frame, and named for no one)
+		int at = t.killTick >= 0 ? t.killTick : t.lootTick >= 0 ? t.lootTick : t.fallTick >= 0 ? t.fallTick : Integer.MIN_VALUE + 1;
+		return at - 1;
+	}
+
 	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, java.util.function.IntPredicate outOfMemory)
 		throws java.io.IOException
 	{
@@ -1895,7 +2025,7 @@ final class EncounterScene
 			// (the anchor's frame alone: one frame, at the anchor's cycle)
 			c0 = c1 = Math.max(c0, Math.min(c1, cycleAt(t.clock, t.anchor, fr)));
 		}
-		Spaced sp = new Spaced(fr, c0, c1, CYCLES);
+		Spaced sp = new Spaced(fr, c0, c1, CYCLES * Math.max(1, t.taken));
 		int ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
 		Frame anchor = sp.at[ka];
 		// the origin: the camera's followed point at the anchor, on the ground under it
@@ -1922,6 +2052,10 @@ final class EncounterScene
 		t.trackBytesBuilt = held;
 		t.trackMost = b.trackMost;
 		t.spacing = sp.cyc / CYCLES;
+		if (!one)
+		{
+			learned(t.kind, Math.max(1, t.taken), t.spacing, held, budget);
+		}
 		if (sp.cyc != CYCLES)
 		{
 			ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
@@ -1947,6 +2081,7 @@ final class EncounterScene
 		Map<Item, Map<String, Object>> labelOf = new IdentityHashMap<>();
 		Map<String, Map<String, Object>> beamOf = new HashMap<>();
 		double reach = EncounterMoment.REACH * 128.0;
+		int came = cameFrom(t);
 		for (int k = 0; k < count; k++)
 		{
 			Map<String, Item> piles = new LinkedHashMap<>();
@@ -1969,7 +2104,7 @@ final class EncounterScene
 					l.put("id", (double) it.id);
 					l.put("qty", (double) it.qty);
 					l.put("value", (double) it.value);
-					if (it.own)
+					if (it.own && it.since >= came)
 					{
 						l.put("own", true);
 					}
