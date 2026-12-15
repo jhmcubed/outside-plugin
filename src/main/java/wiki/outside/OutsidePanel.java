@@ -2570,11 +2570,30 @@ public class OutsidePanel extends PluginPanel
 	/** A header button: its logo (white, 16 px, Simple Icons' mark), dimmed till it's pointed at, as RuneLite's own are. */
 	private JButton linkButton(String picture, String tip, String url)
 	{
-		java.awt.image.BufferedImage im = ImageUtil.loadImageResource(OutsidePanel.class, picture);
-		ImageIcon lit = new ImageIcon(im), dim = new ImageIcon(ImageUtil.alphaOffset(im, 0.55f));
-		JButton b = new JButton(dim);
+		// (12/15/2026: run.py's build had left the pictures out, and loadImageResource's throw stopped the whole plugin
+		// starting. A picture that can't be read now leaves the button as its word, and the side tab opens all the same)
+		java.awt.image.BufferedImage im = null;
+		try
+		{
+			im = ImageUtil.loadImageResource(OutsidePanel.class, picture);
+		}
+		catch (RuntimeException e)
+		{
+			im = null;
+		}
+		JButton b;
+		if (im != null)
+		{
+			ImageIcon lit = new ImageIcon(im), dim = new ImageIcon(ImageUtil.alphaOffset(im, 0.55f));
+			b = new JButton(dim);
+			b.setRolloverIcon(lit);
+		}
+		else
+		{
+			b = new JButton(picture.replace(".png", ""));
+			b.setFont(FontManager.getRunescapeSmallFont());
+		}
 		SwingUtil.removeButtonDecorations(b);
-		b.setRolloverIcon(lit);
 		b.setToolTipText(tip);
 		b.setPreferredSize(new Dimension(22, 22));
 		b.addActionListener(e -> hooks.openLink(url));
