@@ -84,6 +84,11 @@ def compile_all():
            "-proc:none", "-d", BUILD, "-cp", SEP.join(cp), "@" + args]
     if subprocess.run(cmd).returncode:
         sys.exit(1)
+    # (12/15/2026: the resources too, as Gradle's jar carries them: update 11's side tab pictures were left out of this
+    # build, and the plugin wouldn't start in `run.py client`)
+    res = os.path.join(HERE, "src", "main", "resources")
+    if os.path.isdir(res):
+        shutil.copytree(res, BUILD, dirs_exist_ok=True)
     print("compiled %d sources against RuneLite %s" % (len(sources), version))
     return cp
 
