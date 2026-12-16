@@ -531,6 +531,7 @@ public class OutsidePlugin extends Plugin
 		}
 		if (e.getGameState() == GameState.LOGIN_SCREEN || e.getGameState() == GameState.HOPPING)
 		{
+			slotPopup.reset();
 			clog.forget();   // (a read half done: another account, or another world's, may come next)
 			clogAsked = false;
 			// (logged out, or hopping: the area's read again where they land)
@@ -588,6 +589,10 @@ public class OutsidePlugin extends Plugin
 			characterChanged();
 		}
 		ticks++;
+		for (String line : slotPopup.due(client.getTickCount()))
+		{
+			popupSlot(line);
+		}
 		// (the bank: sent three ticks after it last changed, so a whole deposit goes once)
 		if (bankChanged >= 0 && ticks - bankChanged >= 3)
 		{
@@ -752,6 +757,8 @@ public class OutsidePlugin extends Plugin
 	static final int CLOG_NEW_MOST = 8;
 	/** the slots the chat named since the last update went */
 	private final List<String> clogNew = new ArrayList<>();
+	/** a new slot told by the game's pop-up rather than its chat line, taken as the chat line (SlotPopup; 12/16/2026) */
+	private final SlotPopup slotPopup = new SlotPopup();
 	/** kill counts and clue counts as the chat says them, kept per account (Counts; 11/16/2026) */
 	private final Counts counts = new Counts();
 	/** each group boss kill's share of the drop chance, for the page's dryness (BossShare; 12/04/2026) */
@@ -762,6 +769,37 @@ public class OutsidePlugin extends Plugin
 	{
 		java.util.regex.Matcher m = line == null ? null : CLOG_ADDED.matcher(line);
 		return m != null && m.matches() ? m.group(1).trim() : null;
+	}
+
+	/** A new slot the game's pop-up told, as the chat line's own words (SlotPopup): taken wherever that line is, for
+	 *  the next update's names, the goal item, the log's own read, the field reports and the encounters (a glimpse, or
+	 *  the fight's slots). */
+	private void popupSlot(String line)
+	{
+		String added = clogAdded(line);
+		if (added == null)
+		{
+			return;
+		}
+		if (config.progress())
+		{
+			synchronized (clogNew)
+			{
+				if (clogNew.size() < CLOG_NEW_MOST && !clogNew.contains(added))
+				{
+					clogNew.add(added);
+				}
+			}
+		}
+		if (config.goal())
+		{
+			goalLine(added);
+		}
+		clogChat(added);
+		if (encounters != null)
+		{
+			encounters.popupSlot(line);
+		}
 	}
 
 	/** The collection log's counter (on the client's thread): {"count", "max", "new": [names]}, or null while the game
@@ -877,6 +915,17 @@ public class OutsidePlugin extends Plugin
 	@Subscribe
 	public void onScriptPreFired(net.runelite.api.events.ScriptPreFired e)
 	{
+		// (a new collection log slot's pop-up, as Dink reads it: the notification script starts, and its delay script
+		// finds the title and text it set; SlotPopup)
+		if (e.getScriptId() == net.runelite.api.ScriptID.NOTIFICATION_START)
+		{
+			slotPopup.start();
+		}
+		else if (e.getScriptId() == net.runelite.api.ScriptID.NOTIFICATION_DELAY)
+		{
+			slotPopup.shown(client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_TITLE), client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_MAIN),
+				client.getTickCount());
+		}
 		// (cheap here, once a slot: the rest of clogOn is asked as the read's taken)
 		if (e.getScriptId() == Clog.TRANSMIT && e.getScriptEvent() != null && config.clog()
 			&& client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) != 1)
@@ -1530,6 +1579,11 @@ public class OutsidePlugin extends Plugin
 	@Subscribe
 	public void onChatMessage(ChatMessage e)
 	{
+		// (the chat named a slot: its pop-up, if it showed too, isn't taken again)
+		if (e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM)
+		{
+			slotPopup.chat(clogAdded(Text.removeTags(e.getMessage())), client.getTickCount());
+		}
 		// (a collection log slot the game's chat names, for the next update's counter: clogRead)
 		if ((e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM) && config.progress())
 		{
