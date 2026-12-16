@@ -18,6 +18,11 @@ import java.util.regex.Pattern;
 final class Counts
 {
 	private static final Pattern KILL = Pattern.compile("^Your (?:completed )?(.+?) (?:(?:kill|chest|completion|harvest|success) )?count is: ?(?:@[A-Za-z0-9_]+@)?([\\d,]+)\\b.*$");
+	// (12/16/2026, Jace: "Add them to update 11") an agility course's laps and the Agility Arena's tickets, as Dink's
+	// KillCountNotifier reads them ("lap", "Total Ticket"): no kill, kept apart and only at every LAP_EVERY
+	static final Pattern LAP = Pattern.compile("^Your (?:completed )?(.+?) (lap|Total Ticket) count is: ?(?:@[A-Za-z0-9_]+@)?([\\d,]+)\\b.*$");
+	/** a lap count kept (and so sent, and on the page) only at a multiple of this: a round number, not every lap */
+	static final int LAP_EVERY = 100;
 	private static final Pattern CLUE = Pattern.compile("^You have completed ([\\d,]+) (beginner|easy|medium|hard|elite|master) Treasure Trails?\\.?\\s*$",
 		Pattern.CASE_INSENSITIVE);
 	/** at most this many bosses kept (the game has fewer) */
@@ -30,6 +35,8 @@ final class Counts
 
 	private final Map<String, Integer> kills = new TreeMap<>();
 	private final Map<String, Integer> clues = new TreeMap<>();
+	/** a course's laps ("Prison of Ræun lap"; the Arena's "Brimhaven Agility Arena Total Ticket"), at a round number */
+	private final Map<String, Integer> laps = new TreeMap<>();
 	/** (12/04/2026, BossShare) a group boss's kills whose share was measured, those shares added up, and the pet's: what
 	 *  the page counts a kill's chance from where the game splits it by contribution (Nex, the Hueycoatl, the Nightmare).
 	 *  A share can pass 1 a little (the Nightmare's second roll in a big team), up to SHARE_MOST. */
@@ -73,6 +80,12 @@ final class Counts
 			return false;
 		}
 		String m = line.trim();
+		Matcher l = LAP.matcher(m);
+		if (l.matches())
+		{
+			int n = number(l.group(3));
+			return n > 0 && n % LAP_EVERY == 0 && put(laps, l.group(1).trim() + " " + l.group(2), n);
+		}
 		Matcher k = KILL.matcher(m);
 		if (k.matches())
 		{
@@ -85,6 +98,12 @@ final class Counts
 			return put(clues, c.group(2).toLowerCase(Locale.ROOT), number(c.group(1)));
 		}
 		return false;
+	}
+
+	/** Whether a count's name is a course's laps or the Arena's tickets, as LAP names them. */
+	static boolean lap(String name)
+	{
+		return name.endsWith(" lap") || name.endsWith(" Total Ticket");
 	}
 
 	static boolean wilderness(String boss)
@@ -122,10 +141,10 @@ final class Counts
 		}
 	}
 
-	/** {"kills": {boss: n}, "clues": {tier: n}}, or null with none. */
+	/** {"kills": {boss: n}, "clues": {tier: n}, "laps": {course lap: n}}, or null with none. */
 	synchronized JsonObject json()
 	{
-		if (kills.isEmpty() && clues.isEmpty() && shares.isEmpty())
+		if (kills.isEmpty() && clues.isEmpty() && laps.isEmpty() && shares.isEmpty())
 		{
 			return null;
 		}
@@ -134,6 +153,10 @@ final class Counts
 		clues.forEach(c::addProperty);
 		o.add("kills", k);
 		o.add("clues", c);
+		// (always there, so the relay knows the plugin keeps laps apart and tells a course's first round number)
+		JsonObject l = new JsonObject();
+		laps.forEach(l::addProperty);
+		o.add("laps", l);
 		// ({"Nex": [kills measured, their shares added up, their pet's]}, the sums to four places)
 		if (!shares.isEmpty())
 		{
@@ -156,6 +179,7 @@ final class Counts
 	{
 		kills.clear();
 		clues.clear();
+		laps.clear();
 		shares.clear();
 		if (o == null)
 		{
@@ -181,7 +205,7 @@ final class Counts
 				}
 			}
 		}
-		for (String part : new String[]{"kills", "clues"})
+		for (String part : new String[]{"kills", "clues", "laps"})
 		{
 			if (!o.has(part) || !o.get(part).isJsonObject())
 			{
@@ -191,9 +215,10 @@ final class Counts
 			{
 				try
 				{
-					if (!part.equals("kills") || !wilderness(e.getKey()))
+					// (a lap kept as a kill before 12/16/2026, "Prison of Ræun lap": left out of the kills)
+					if (part.equals("kills") ? !wilderness(e.getKey()) && !lap(e.getKey()) : true)
 					{
-						put(part.equals("kills") ? kills : clues, e.getKey(), e.getValue().getAsInt());
+						put(part.equals("kills") ? kills : part.equals("clues") ? clues : laps, e.getKey(), e.getValue().getAsInt());
 					}
 				}
 				catch (RuntimeException ignored)
