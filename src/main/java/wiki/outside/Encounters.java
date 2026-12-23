@@ -693,6 +693,14 @@ final class Encounters
 	private final Gson gson;
 	private final Host host;
 
+	/** a server silent this many client cycles (20 ms each) before the login screen dropped them: they didn't log out
+	 *  (the client itself gives up at 750, 15 s) */
+	static final int LOST_CYCLES = 500;
+	/** the client's cycle at the last game tick (-1: none since the login), for lostLine */
+	private int lastTickCycle = -1;
+	/** the longest this recording's map read or split has held the client's thread, in ms */
+	private long longestMs;
+
 	private volatile EncounterFiles.Writer recording;
 	/** the recording's scene, for its moment (11/21/2026; EncounterScene): its frames kept on this thread */
 	private EncounterScene scene;
@@ -966,6 +974,7 @@ final class Encounters
 		if (keep == null)
 		{
 			// (a new encounter: nothing of the last one's raid or loot)
+			longestMs = 0;
 			raidDone = -1;
 			raidOver = false;
 			looted.clear();
@@ -1378,6 +1387,11 @@ final class Encounters
 		host.recording(null, false);
 	}
 
+	private void worked(long fromNanos)
+	{
+		longestMs = Math.max(longestMs, (System.nanoTime() - fromNanos) / 1_000_000);
+	}
+
 	/** A part at the length limit ended, and the next begun at once (Outside's: his stops there). */
 	private void split()
 	{
@@ -1648,6 +1662,7 @@ final class Encounters
 	public void onGameTick(GameTick event)
 	{
 		tickNow++;
+		lastTickCycle = client.getGameCycle();
 		if (recording == null)
 		{
 			autoStartByArea();
@@ -1883,7 +1898,9 @@ final class Encounters
 		}
 		if (recording.ticks() >= PART_TICKS)
 		{
+			long from = System.nanoTime();
 			split();
+			worked(from);
 			return;
 		}
 		if (recording.ticks() % 5 == 0)
@@ -2784,8 +2801,10 @@ final class Encounters
 			case LOGGED_IN:
 				if (sceneDirty && recording != null)
 				{
+					long from = System.nanoTime();
 					dumpScene();
 					scanObjects(false);
+					worked(from);
 				}
 				sceneDirty = false;
 				// (the way into a run clicked, and a map loaded: the run's instance starts it now, before its first tick;
@@ -2795,8 +2814,12 @@ final class Encounters
 					autoStartRun();
 				}
 				break;
+			case CONNECTION_LOST:
+				sayLost();
+				break;
 			case LOGIN_SCREEN:
 			case HOPPING:
+				sayLost();
 				lastArea = null;
 				handStopped = null;
 				afterKill = null;
@@ -2808,6 +2831,32 @@ final class Encounters
 			default:
 				break;
 		}
+	}
+
+	/** A dropped connection said in the client's log, with what the recorder was doing (12/22/2026, outside-plugin#44:
+	 *  drops deep into long raids, and nothing in the log to tell the recorder's work from the network's). Once a drop. */
+	private void sayLost()
+	{
+		String line = lastTickCycle < 0 ? null : lostLine(client.getGameCycle() - lastTickCycle, label, part,
+			recording == null ? -1 : recording.ticks(), finishing.size(), longestMs);
+		lastTickCycle = -1;
+		if (line != null)
+		{
+			log.info(line);
+		}
+	}
+
+	/** The log's line for a login screen reached {@code cycles} after the last game tick; null for an ordinary logout.
+	 *  {@code ticks}: the recording's part's so far, -1 for none running. */
+	static String lostLine(int cycles, String label, int part, int ticks, int packing, long longestMs)
+	{
+		if (cycles < LOST_CYCLES)
+		{
+			return null;
+		}
+		return "outside: connection lost: no game tick for " + cycles / 50 + " s ("
+			+ (ticks < 0 ? "not recording" : "recording " + label + ", part " + part + ", " + ticks + " ticks in; its longest work on the client's thread "
+			+ longestMs + " ms") + "; " + packing + " being packed)";
 	}
 
 	/**

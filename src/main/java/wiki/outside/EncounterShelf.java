@@ -6,7 +6,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -143,8 +146,14 @@ final class EncounterShelf
 	});
 	/** the recordings whose moment is still being built (the sender waits for it) */
 	private final Set<String> building = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	/** the index, read once and kept here (only on the files thread), and whether it's changed since it was saved */
+	/** the index, kept here (only on the files thread), whether it's changed since it was saved, and as the file last had
+	 *  it: another RuneLite open on the same folder writes the file too, so each job reads what's new in it first, and a
+	 *  save puts only what changed here over it (12/22/2026, outside-plugin#44: the older copy one client held was saved
+	 *  over the other's newer entries) */
 	private JsonObject index;
+	private JsonObject indexBase;
+	private String indexText;
+	private boolean indexStale;
 	private boolean dirty;
 
 	/** Work as slow as a moment's (MomentCard's picture, 12/05/2026) on the moments' thread, the lowest priority. */
@@ -183,6 +192,7 @@ final class EncounterShelf
 		{
 			try
 			{
+				indexStale = true;   // (another RuneLite may have written it since the last job)
 				job.run();
 			}
 			catch (IOException | RuntimeException e)
@@ -212,25 +222,11 @@ final class EncounterShelf
 
 	private JsonObject index() throws IOException
 	{
-		if (index != null)
+		if (index == null || indexStale)
 		{
-			return index;
-		}
-		Filepath f = dir().joinSegment(EncounterFiles.INDEX);
-		index = new JsonObject();
-		if (f.isFile())
-		{
-			try (InputStream in = f.openInputStream())
+			try (FileChannel lock = lockIndex())
 			{
-				JsonObject o = gson.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8), JsonObject.class);
-				if (o != null)
-				{
-					index = o;
-				}
-			}
-			catch (JsonParseException | IOException e)
-			{
-				log.warn("outside: the encounters' index couldn't be read; it's made again", e);
+				readIndex();
 			}
 		}
 		return index;
@@ -238,8 +234,99 @@ final class EncounterShelf
 
 	private void saveIndex() throws IOException
 	{
-		EncounterFiles.writeAtomically(dir().joinSegment(EncounterFiles.INDEX), gson.toJson(index()));
+		try (FileChannel lock = lockIndex())
+		{
+			readIndex();
+			String text = gson.toJson(index);
+			EncounterFiles.writeAtomically(dir().joinSegment(EncounterFiles.INDEX), text);
+			indexBase = index.deepCopy();
+			indexText = text;
+		}
 		dirty = false;
+	}
+
+	/** The index's lock, a file beside it, held while it's read or written, so two RuneLites never do so at once (its
+	 *  closing lets it go, as does the client's). */
+	private FileChannel lockIndex() throws IOException
+	{
+		FileChannel c = dir().joinSegment(EncounterFiles.INDEX + ".lock").openFileChannel(StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+		try
+		{
+			c.lock();
+		}
+		catch (IOException | OverlappingFileLockException e)
+		{
+			// (a folder that can't be locked: as before there was one)
+			log.debug("outside: couldn't lock the encounters' index", e);
+		}
+		return c;
+	}
+
+	/** What the file has that's new brought into the index kept here, under the lock; a file missing or unreadable
+	 *  changes nothing kept. */
+	private void readIndex() throws IOException
+	{
+		indexStale = false;
+		if (index == null)
+		{
+			index = new JsonObject();
+			indexBase = new JsonObject();
+		}
+		Filepath f = dir().joinSegment(EncounterFiles.INDEX);
+		if (!f.isFile())
+		{
+			return;
+		}
+		try (InputStream in = f.openInputStream())
+		{
+			String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			if (text.equals(indexText))
+			{
+				return;
+			}
+			JsonObject o = gson.fromJson(text, JsonObject.class);
+			if (o != null)
+			{
+				merge(indexBase, index, o);
+				indexBase = o;
+				indexText = text;
+			}
+		}
+		catch (JsonParseException | IOException e)
+		{
+			log.warn("outside: the encounters' index couldn't be read; it's made again", e);
+		}
+	}
+
+	/** {@code theirs} brought into {@code mine}, in place, both changed from {@code base}: what only they changed is
+	 *  taken, what changed here stays, and a recording's entry changed by both is merged field by field. */
+	static void merge(JsonObject base, JsonObject mine, JsonObject theirs)
+	{
+		Set<String> keys = new HashSet<>(mine.keySet());
+		keys.addAll(theirs.keySet());
+		for (String k : keys)
+		{
+			JsonElement b = base.get(k), m = mine.get(k), t = theirs.get(k);
+			if (java.util.Objects.equals(m, t) || java.util.Objects.equals(t, b))
+			{
+				continue;
+			}
+			if (m != null && t != null && m.isJsonObject() && t.isJsonObject())
+			{
+				merge(b != null && b.isJsonObject() ? b.getAsJsonObject() : new JsonObject(), m.getAsJsonObject(), t.getAsJsonObject());
+			}
+			else if (java.util.Objects.equals(m, b))
+			{
+				if (t == null)
+				{
+					mine.remove(k);
+				}
+				else
+				{
+					mine.add(k, t.deepCopy());
+				}
+			}
+		}
 	}
 
 	private JsonObject entry(String file) throws IOException
@@ -390,7 +477,9 @@ final class EncounterShelf
 			}
 			EncounterFiles.cap(d, most, spared(busy));
 			Set<String> there = new HashSet<>(EncounterFiles.names(d));
-			boolean changed = index().entrySet().removeIf(en -> !there.contains(en.getKey()));
+			boolean changed = index().entrySet().removeIf(en -> !there.contains(en.getKey())
+				// (one another RuneLite is still writing or packing, already queued under its packed name)
+				&& !(en.getKey().endsWith(EncounterFiles.EXT) && there.contains(en.getKey().substring(0, en.getKey().length() - EncounterFiles.EXT.length()))));
 			// (a scene moment whose recording's gone goes too: 11/21/2026)
 			try (java.util.stream.Stream<Filepath> all = d.walk(1))
 			{
