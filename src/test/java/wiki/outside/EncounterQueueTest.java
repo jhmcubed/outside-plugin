@@ -469,4 +469,63 @@ public class EncounterQueueTest
 		assertFalse(Files.exists(enc.resolve("20261122-100000-Giant_Mole.jsonl.gz")));
 		assertTrue(Files.exists(enc.resolve("20261130-001500-Mad_Angel.jsonl.gz")));
 	}
+
+	private static JsonObject saved(Path enc) throws Exception
+	{
+		return new Gson().fromJson(new String(Files.readAllBytes(enc.resolve(EncounterFiles.INDEX)), StandardCharsets.UTF_8), JsonObject.class);
+	}
+
+	/** two RuneLites open on the one folder (outside-plugin#44): neither's save loses what the other wrote */
+	@Test
+	public void twoClientsOneIndex() throws Exception
+	{
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		String a = "20261121-100000-Giant_Mole.jsonl.gz", b = "20261121-101500-Vorkath.jsonl.gz";
+		recording(enc, a, "camo field", 1763719200000L);
+		recording(enc, b, "someone else", 1763720100000L);
+		EncounterShelf one = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		EncounterShelf two = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		// (both have read it before either writes)
+		await(one, done -> one.queue(a, done));
+		await(two, done -> two.queue(b, done));
+		await(one, done -> one.marks(a, true, null, done));
+		assertTrue(saved(enc).has(a));
+		assertTrue(saved(enc).has(b));
+		// (the same recording changed by each: both changes kept)
+		await(two, done -> two.sent(a, EncounterQueue.answered(201, null, null, 1L, 1), "abc", "camo_field", true, done));
+		await(one, done -> one.marks(a, null, true, done));
+		JsonObject e = saved(enc).getAsJsonObject(a);
+		assertEquals("abc", e.get("fight").getAsString());
+		assertTrue(e.get("kept").getAsBoolean());
+		assertTrue(e.get("featured").getAsBoolean());
+		// (deleted in one: not brought back by the other)
+		await(two, done -> two.delete(b, Collections.emptySet(), done, why -> { }));
+		await(one, done -> one.marks(a, false, null, done));
+		assertFalse(saved(enc).has(b));
+		one.shutDown();
+		two.shutDown();
+	}
+
+	/** a merge where both sides changed since the last read */
+	@Test
+	public void theIndexMerged()
+	{
+		Gson g = new Gson();
+		JsonObject base = g.fromJson("{\"a\":{\"x\":1,\"y\":1},\"gone\":{\"x\":1},\"mine\":{\"x\":1}}", JsonObject.class);
+		JsonObject mine = g.fromJson("{\"a\":{\"x\":2,\"y\":1},\"gone\":{\"x\":1},\"new\":{\"x\":3}}", JsonObject.class);
+		JsonObject theirs = g.fromJson("{\"a\":{\"x\":1,\"y\":5},\"mine\":{\"x\":1},\"other\":{\"x\":4}}", JsonObject.class);
+		EncounterShelf.merge(base, mine, theirs);
+		assertEquals(g.fromJson("{\"a\":{\"x\":2,\"y\":5},\"new\":{\"x\":3},\"other\":{\"x\":4}}", JsonObject.class), mine);
+	}
+
+	/** a drop is told from a logout by the server's silence before it */
+	@Test
+	public void aLostConnectionSaid()
+	{
+		assertNull(Encounters.lostLine(31, "Chambers of Xeric", 1, 900, 0, 200));
+		assertEquals("outside: connection lost: no game tick for 15 s (recording Chambers of Xeric, part 3, 292 ticks in; its longest work on the client's thread 240 ms; 0 being packed)",
+			Encounters.lostLine(752, "Chambers of Xeric", 3, 292, 0, 240));
+		assertEquals("outside: connection lost: no game tick for 15 s (not recording; 1 being packed)", Encounters.lostLine(752, null, 1, -1, 1, 0));
+	}
 }
