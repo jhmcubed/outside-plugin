@@ -920,6 +920,16 @@ final class EncounterShelf
 		run("reading what's on the page", () ->
 		{
 			boolean changed = false;
+			// (a page moved to the player's new name has its fights with it: theirs under the new name here too)
+			for (Map.Entry<String, JsonElement> kv : index().entrySet())
+			{
+				JsonObject e = kv.getValue().isJsonObject() ? kv.getValue().getAsJsonObject() : new JsonObject();
+				if (str(e, "fight") != null && !channel.equals(str(e, "channel")) && fights.containsKey(str(e, "fight")))
+				{
+					e.addProperty("channel", channel);
+					changed = true;
+				}
+			}
 			Set<String> claimed = new HashSet<>();
 			for (Map.Entry<String, JsonElement> kv : index().entrySet())
 			{

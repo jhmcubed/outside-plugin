@@ -1996,7 +1996,7 @@ public class OutsidePanel extends PluginPanel
 				onPage = onPage == null ? r : onPage;
 			}
 			allShown &= r.shown != null ? r.shown : fightsShownFirst;
-			theirs &= r.player == null || fightMe == null || OutsidePanel.sameName(r.player, fightMe);
+			theirs &= ofMe(r, fightMe);
 		}
 		JPanel box = new JPanel();
 		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
@@ -2029,12 +2029,15 @@ public class OutsidePanel extends PluginPanel
 		{
 			JPanel on = new JPanel(new BorderLayout(4, 0));
 			on.setOpaque(false);
-			JLabel there = small(up == all.size() ? "on your page \u2713" : up + " of " + all.size() + " on your page");
+			JLabel there = small(fit((up == all.size() ? "" : up + " of " + all.size() + " ") + onWhose(theirs ? null : pageOf(onPage))
+				+ (up == all.size() ? " \u2713" : "")));
 			there.setForeground(up == all.size() ? LIME : ColorScheme.LIGHT_GRAY_COLOR);
 			on.add(there, BorderLayout.CENTER);
 			JButton open = new JButton("Open");
 			String openFile = onPage.file;
-			open.setToolTipText(tip("The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end"));
+			open.setEnabled(theirs || Boolean.TRUE.equals(onPage.shown));
+			open.setToolTipText(tip(!open.isEnabled() ? keptBy(onPage)
+				: "The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end"));
 			open.addActionListener(e -> hooks.openTrip(openFile));
 			on.add(open, BorderLayout.EAST);
 			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
@@ -2042,7 +2045,8 @@ public class OutsidePanel extends PluginPanel
 		}
 		else
 		{
-			box.add(clear(left(small("<html><div style='width:150px'>not on your page yet: open each one to put it up</div></html>"))));
+			box.add(clear(left(small("<html><div style='width:150px'>" + (theirs ? "not on your page yet: open each one to put it up"
+				: esc("recorded on " + first.player + ", not on a page yet")) + "</div></html>"))));
 		}
 		javax.swing.JCheckBox show = new javax.swing.JCheckBox("shown to anyone", allShown);
 		show.setOpaque(false);
@@ -2171,7 +2175,8 @@ public class OutsidePanel extends PluginPanel
 		x.addActionListener(e ->
 		{
 			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Delete " + esc(r.who)
-				+ " from this computer?" + (r.fight != null ? " It stays on your page; take it down there." : "")
+				+ " from this computer?" + (r.fight == null ? "" : ofMe(r, fightMe) ? " It stays on your page; take it down there."
+					: " It stays on " + esc(pageOf(r)) + "'s page; take it down there.")
 				+ "</div></html>", "Delete a recording", javax.swing.JOptionPane.OK_CANCEL_OPTION,
 				javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
 			{
@@ -2256,18 +2261,20 @@ public class OutsidePanel extends PluginPanel
 			box.add(goneRow);
 		}
 		box.add(Box.createVerticalStrut(4));
-		boolean theirs = r.player == null || fightMe == null || OutsidePanel.sameName(r.player, fightMe);
+		boolean theirs = ofMe(r, fightMe);
 		boolean shown = r.shown != null ? r.shown : fightsShownFirst;
 		if (r.fight != null)
 		{
 			// (on the page, 11/21/2026: on your page ✓ · open; keep for good; shown to anyone; feature it; take down)
 			JPanel on = new JPanel(new BorderLayout(4, 0));
 			on.setOpaque(false);
-			JLabel there = small("on your page \u2713");
+			JLabel there = small(fit(onWhose(theirs ? null : pageOf(r)) + " \u2713"));
 			there.setForeground(LIME);
 			on.add(there, BorderLayout.CENTER);
 			JButton open = new JButton("Open");
-			open.setToolTipText(tip("Its page on Outside.wiki, in your browser"));
+			// (one of another account's kept to itself opens only with that account's key)
+			open.setEnabled(theirs || Boolean.TRUE.equals(r.shown));
+			open.setToolTipText(tip(open.isEnabled() ? "Its page on Outside.wiki, in your browser" : keptBy(r)));
 			open.addActionListener(e -> hooks.openFight(r.file));
 			on.add(open, BorderLayout.EAST);
 			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
@@ -2316,6 +2323,12 @@ public class OutsidePanel extends PluginPanel
 				box.add(keptRow);
 			}
 		}
+		else if (!theirs)
+		{
+			// (another account's, not up yet: that account's own client sends it, so there's nothing to press here)
+			box.add(clear(left(small("<html><div style='width:150px'>" + esc(EncounterQueue.SENDING.equals(r.send)
+				? "going up to " + r.player + "'s page\u2026" : "recorded on " + r.player + ": log in there to put it up") + "</div></html>"))));
+		}
 		else
 		{
 			boolean busy = putting.contains(r.file) || EncounterQueue.SENDING.equals(r.send);
@@ -2328,9 +2341,8 @@ public class OutsidePanel extends PluginPanel
 				box.add(left(st));
 			}
 			JButton put = new JButton(busy ? "Going up…" : "Put on my page");
-			put.setEnabled(!busy && theirs && !Boolean.FALSE.equals(fightsOn));
-			put.setToolTipText(tip(!theirs ? "Recorded on " + r.player + ": log in on that character to put it on its page"
-				: Boolean.FALSE.equals(fightsOn) ? "Outside.wiki isn't taking encounters on pages yet"
+			put.setEnabled(!busy && !Boolean.FALSE.equals(fightsOn));
+			put.setToolTipText(tip(Boolean.FALSE.equals(fightsOn) ? "Outside.wiki isn't taking encounters on pages yet"
 				: "Other players' names, their chat and your exact experience taken out first; you're shown what before it goes"));
 			put.addActionListener(e -> hooks.putFight(r.file, Boolean.TRUE.equals(shownBox(put))));
 			box.add(wide(put));
@@ -2377,6 +2389,41 @@ public class OutsidePanel extends PluginPanel
 		box.putClientProperty("show", show);
 		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
 		return box;
+	}
+
+	/** Whether a recording is of the account logged in ({@code me}; the list is the folder's, so every account played on
+	 *  this computer is in it: 12/25/2026, ghillie: "the recordings are being shown for both accounts on both accounts").
+	 *  One recorded under a name since changed is, once its page is. */
+	static boolean ofMe(EncounterShelf.Row r, String me)
+	{
+		if (me == null || r.player != null && sameName(r.player, me))
+		{
+			return true;
+		}
+		return r.channel == null ? r.player == null : OutsidePlugin.isOwn(r.channel, OutsidePlugin.channelName(me));
+	}
+
+	/** The name of the page another account's recording is on. */
+	private static String pageOf(EncounterShelf.Row r)
+	{
+		return r.player != null ? r.player : r.channel;
+	}
+
+	/** Whose page it's on, in words ({@code name} null: the player's own). */
+	static String onWhose(String name)
+	{
+		return name == null ? "on your page" : "on " + name + "'s page";
+	}
+
+	/** A card's words beside its Open button: a long name goes onto a second line. */
+	private static String fit(String words)
+	{
+		return words.length() < 20 ? words : "<html><div style='width:95px'>" + esc(words) + "</div></html>";
+	}
+
+	private static String keptBy(EncounterShelf.Row r)
+	{
+		return "Kept to " + pageOf(r) + " alone: log in on that character to open it";
 	}
 
 	/** What the sender's doing with one not on the page (EncounterQueue's states), as words; null for nothing to say. */

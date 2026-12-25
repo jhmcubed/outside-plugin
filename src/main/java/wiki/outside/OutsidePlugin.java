@@ -5829,7 +5829,15 @@ public class OutsidePlugin extends Plugin
 			{
 				return;
 			}
-			String one = a.fightPage(id, friendsOnly ? watchCode(false) : null);
+			// (another account's recording, 12/25/2026: on that account's page, not this one's, where it doesn't exist)
+			String channel = e.has("channel") ? e.get("channel").getAsString() : a.getChannel();
+			boolean mine = a.getChannel().equals(channel);
+			if (!mine && !shown)
+			{
+				panel.encounterStatus("that one's kept to " + channel + " alone: log in there to open it");
+				return;
+			}
+			String one = mine ? a.fightPage(id, friendsOnly ? watchCode(false) : null) : Attach.fightPageOf(channel, id);
 			// (a trip's: the page plays the whole trip; update 8, 11/28/2026)
 			String page = trip ? one + (one.contains("?") ? "&" : "?") + "trip=1" : one;
 			if (shown)
