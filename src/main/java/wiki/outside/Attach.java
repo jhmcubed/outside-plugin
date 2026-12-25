@@ -261,6 +261,12 @@ public final class Attach
 		return code == null || code.isEmpty() ? p : p + "?code=" + enc(code);
 	}
 
+	/** A fight on another account's page. */
+	static String fightPageOf(String channel, String id)
+	{
+		return "https://outside.wiki/" + enc(channel) + "/fight/" + enc(id);
+	}
+
 	/** The outstation's page on Outside. */
 	public String page()
 	{

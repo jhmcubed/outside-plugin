@@ -519,6 +519,50 @@ public class EncounterQueueTest
 		assertEquals(g.fromJson("{\"a\":{\"x\":2,\"y\":5},\"new\":{\"x\":3},\"other\":{\"x\":4}}", JsonObject.class), mine);
 	}
 
+	private static EncounterShelf.Row of(String player, String channel)
+	{
+		return new EncounterShelf.Row("f", "Nex", java.time.LocalDateTime.now(), 12, false, false, player, channel == null ? null : "id", channel, true);
+	}
+
+	/** (12/25/2026, ghillie's two RuneLites: every account's recordings are in one folder, each said to be its own's) */
+	@Test
+	public void whoseRecordingItIs()
+	{
+		assertTrue(OutsidePanel.ofMe(of("sburb", "sburb"), "sburb"));
+		assertFalse(OutsidePanel.ofMe(of("sburb", "sburb"), "jhmcubed"));
+		assertFalse(OutsidePanel.ofMe(of("sburb", null), "jhmcubed"));
+		assertTrue(OutsidePanel.ofMe(of("Camo Field", "camo_field"), "camo\u00a0field"));
+		// (recorded under a name since changed, its page moved with it; one on the page only names no player)
+		assertTrue(OutsidePanel.ofMe(of("kingdruuu", "drux"), "Drux"));
+		assertTrue(OutsidePanel.ofMe(of(null, "camo_field"), "Camo Field"));
+		assertFalse(OutsidePanel.ofMe(of(null, "sburb"), "jhmcubed"));
+		assertTrue(OutsidePanel.ofMe(of(null, null), "jhmcubed"));
+		assertEquals("on your page", OutsidePanel.onWhose(null));
+		assertEquals("on sburb's page", OutsidePanel.onWhose("sburb"));
+		assertEquals("https://outside.wiki/sburb/fight/hwrLfiyWBSG-VqJjId9uAA", Attach.fightPageOf("sburb", "hwrLfiyWBSG-VqJjId9uAA"));
+	}
+
+	/** a page moved to a new name: its fights here follow, another account's don't */
+	@Test
+	public void aMovedPagesFightsFollowIt() throws Exception
+	{
+		Path root = Files.createTempDirectory("outside");
+		Path enc = Files.createDirectories(root.resolve("encounters"));
+		String a = "20261121-100000-Giant_Mole.jsonl.gz", b = "20261121-101500-Vorkath.jsonl.gz";
+		recording(enc, a, "kingdruuu", 1763719200000L);
+		recording(enc, b, "sburb", 1763720100000L);
+		EncounterShelf shelf = new EncounterShelf(new Gson(), () -> Filepath.Unchecked.getRooted(root));
+		await(shelf, done -> shelf.onPage(a, "kingdruuu", "movedFight", true, done));
+		await(shelf, done -> shelf.onPage(b, "sburb", "othersFight", true, done));
+		Map<String, boolean[]> fights = new HashMap<>();
+		fights.put("movedFight", new boolean[]{true, false, false});
+		await(shelf, done -> shelf.reconcile("drux", fights, done));
+		assertEquals("drux", saved(enc).getAsJsonObject(a).get("channel").getAsString());
+		assertEquals("sburb", saved(enc).getAsJsonObject(b).get("channel").getAsString());
+		assertEquals("othersFight", saved(enc).getAsJsonObject(b).get("fight").getAsString());
+		shelf.shutDown();
+	}
+
 	/** a drop is told from a logout by the server's silence before it */
 	@Test
 	public void aLostConnectionSaid()
