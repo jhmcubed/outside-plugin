@@ -1,9 +1,6 @@
 package wiki.outside;
 
-import net.runelite.client.config.Config;
-import net.runelite.client.config.ConfigGroup;
-import net.runelite.client.config.ConfigItem;
-import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.*;
 
 @ConfigGroup(OutsideConfig.GROUP)
 public interface OutsideConfig extends Config
@@ -425,7 +422,7 @@ public interface OutsideConfig extends Config
 		position = 0,
 		section = recordingsSection
 	)
-	@net.runelite.client.config.Range(min = 20, max = 10000)
+	@Range(min = 20, max = 10000)
 	default int encounterKeepMb()
 	{
 		return 200;
@@ -469,7 +466,7 @@ public interface OutsideConfig extends Config
 		position = 2,
 		section = glimpsesSection
 	)
-	@net.runelite.client.config.Range(min = 0, max = 99)
+	@Range(min = 0, max = 99)
 	default int glimpseLevel()
 	{
 		return 99;
@@ -538,7 +535,7 @@ public interface OutsideConfig extends Config
 		position = 7,
 		section = glimpsesSection
 	)
-	@net.runelite.client.config.Range(min = 0, max = 10000)
+	@Range(min = 0, max = 10000)
 	default int glimpseKc()
 	{
 		return 100;
@@ -620,7 +617,7 @@ public interface OutsideConfig extends Config
 		position = 12,
 		section = glimpsesSection
 	)
-	@net.runelite.client.config.Range(min = 0, max = 200)
+	@Range(min = 0, max = 200)
 	default int glimpseXp()
 	{
 		return 50;

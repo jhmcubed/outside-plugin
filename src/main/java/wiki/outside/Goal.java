@@ -1,11 +1,7 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import java.util.ArrayList;
-import java.util.List;
+import com.google.gson.*;
+import java.util.*;
 
 /**
  * The goal items (11/17/2026, update 3; Goji Berries: "what if you could set a goal item from the plugin then it shows

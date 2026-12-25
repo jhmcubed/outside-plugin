@@ -1,28 +1,19 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
+import com.google.gson.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.StandardOpenOption;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.function.Consumer;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+import java.util.stream.Stream;
 import net.runelite.client.util.Filepath;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*;
 
 /**
  * The encounters on this computer as the side tab's Encounters tab lists them (11/21/2026; ghillie's
@@ -72,12 +63,12 @@ final class EncounterShelf
 		 *  it holds a boss's best time, or it filled these collection log slots (empty: none); and whether it's among the
 		 *  newest LISTED here (the Recent view) */
 		boolean best, recent;
-		List<String> slots = java.util.Collections.emptyList();
+		List<String> slots = Collections.emptyList();
 		/** (update 10, 12/04/2026) the glimpse it is (pet, level, slot, task), or null: an encounter */
 		String glimpse;
 		/** (update 11, 12/06/2026) what else it caught, each {kind, what}: a glimpse's other kinds, an encounter's purple
 		 *  or kill count (Jace: "sure" to showing them on the card as the page's tile does) */
-		List<String[]> marks = java.util.Collections.emptyList();
+		List<String[]> marks = Collections.emptyList();
 
 		/** Whether the page keeps it past its days, for any reason: kept for good, featured, a boss's best, a log slot's. */
 		boolean stays()
@@ -145,7 +136,7 @@ final class EncounterShelf
 		return t;
 	});
 	/** the recordings whose moment is still being built (the sender waits for it) */
-	private final Set<String> building = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Set<String> building = ConcurrentHashMap.newKeySet();
 	/** the index, kept here (only on the files thread), whether it's changed since it was saved, and as the file last had
 	 *  it: another RuneLite open on the same folder writes the file too, so each job reads what's new in it first, and a
 	 *  save puts only what changed here over it (12/22/2026, outside-plugin#44: the older copy one client held was saved
@@ -307,7 +298,7 @@ final class EncounterShelf
 		for (String k : keys)
 		{
 			JsonElement b = base.get(k), m = mine.get(k), t = theirs.get(k);
-			if (java.util.Objects.equals(m, t) || java.util.Objects.equals(t, b))
+			if (Objects.equals(m, t) || Objects.equals(t, b))
 			{
 				continue;
 			}
@@ -315,7 +306,7 @@ final class EncounterShelf
 			{
 				merge(b != null && b.isJsonObject() ? b.getAsJsonObject() : new JsonObject(), m.getAsJsonObject(), t.getAsJsonObject());
 			}
-			else if (java.util.Objects.equals(m, b))
+			else if (Objects.equals(m, b))
 			{
 				if (t == null)
 				{
@@ -344,7 +335,7 @@ final class EncounterShelf
 	 *  named PAGE + its id, from the page's list (the side tab's Kept for good shows it, Open and its marks work by its
 	 *  id); never in the index, never a file. */
 	static final String PAGE = "page:";
-	private final Map<String, JsonObject> pageOnly = new java.util.LinkedHashMap<>();
+	private final Map<String, JsonObject> pageOnly = new LinkedHashMap<>();
 
 	/** What the size cap leaves: those being written or packed, and what the page keeps past its days: kept for good,
 	 *  featured, a boss's best or a fight that filled a collection log slot (the page has them anyway, but the files of a
@@ -441,14 +432,14 @@ final class EncounterShelf
 		n.remove("marks");
 		if (!s.marks.isEmpty())
 		{
-			com.google.gson.JsonArray ms = new com.google.gson.JsonArray();
+			JsonArray ms = new JsonArray();
 			for (Object m : s.marks)
 			{
-				if (m instanceof java.util.Map)
+				if (m instanceof Map)
 				{
 					JsonObject o = new JsonObject();
-					o.addProperty("kind", String.valueOf(((java.util.Map<?, ?>) m).get("kind")));
-					o.addProperty("what", String.valueOf(((java.util.Map<?, ?>) m).get("what")));
+					o.addProperty("kind", String.valueOf(((Map<?, ?>) m).get("kind")));
+					o.addProperty("what", String.valueOf(((Map<?, ?>) m).get("what")));
 					ms.add(o);
 				}
 			}
@@ -481,7 +472,7 @@ final class EncounterShelf
 				// (one another RuneLite is still writing or packing, already queued under its packed name)
 				&& !(en.getKey().endsWith(EncounterFiles.EXT) && there.contains(en.getKey().substring(0, en.getKey().length() - EncounterFiles.EXT.length()))));
 			// (a scene moment whose recording's gone goes too: 11/21/2026)
-			try (java.util.stream.Stream<Filepath> all = d.walk(1))
+			try (Stream<Filepath> all = d.walk(1))
 			{
 				for (Filepath f : (Iterable<Filepath>) all::iterator)
 				{
@@ -529,7 +520,7 @@ final class EncounterShelf
 	}
 
 	/** The rows, newest first (LISTED cards at most in Recent), summarizing any not yet summarized; and how many more the folder has. */
-	void list(Collection<String> busy, java.util.function.BiConsumer<List<Row>, Integer> rows, Consumer<String> problem)
+	void list(Collection<String> busy, BiConsumer<List<Row>, Integer> rows, Consumer<String> problem)
 	{
 		run("reading the encounters", () ->
 		{
@@ -609,8 +600,8 @@ final class EncounterShelf
 			{
 				JsonObject e = en.getValue();
 				double at = e.has("at") ? e.get("at").getAsDouble() : 0;
-				Row r = new Row(en.getKey(), str(e, "who"), LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli((long) at),
-					java.time.ZoneId.systemDefault()), e.has("ticks") ? e.get("ticks").getAsInt() : 0, false, false, null,
+				Row r = new Row(en.getKey(), str(e, "who"), LocalDateTime.ofInstant(Instant.ofEpochMilli((long) at),
+					ZoneId.systemDefault()), e.has("ticks") ? e.get("ticks").getAsInt() : 0, false, false, null,
 					str(e, "fight"), str(e, "channel"), e.has("shown") ? e.get("shown").getAsBoolean() : null);
 				r.kept = bool(e, "kept");
 				r.featured = bool(e, "featured");
@@ -632,7 +623,7 @@ final class EncounterShelf
 		LocalDateTime when = EncounterFiles.stamp(f.getFileName());
 		if (when == null)
 		{
-			when = LocalDateTime.ofInstant(f.getLastModifiedTime().toInstant(), java.time.ZoneId.systemDefault());
+			when = LocalDateTime.ofInstant(f.getLastModifiedTime().toInstant(), ZoneId.systemDefault());
 		}
 		Row r = new Row(f.getFileName(), str(e, "who"), when, e.has("ticks") ? e.get("ticks").getAsInt() : 0,
 			bool(e, "died"), bool(e, "killed"), str(e, "player"), str(e, "fight"), str(e, "channel"),
@@ -651,8 +642,8 @@ final class EncounterShelf
 		r.glimpse = str(e, "glimpse");
 		if (e.has("marks") && e.get("marks").isJsonArray())
 		{
-			List<String[]> ms = new java.util.ArrayList<>();
-			for (com.google.gson.JsonElement m : e.getAsJsonArray("marks"))
+			List<String[]> ms = new ArrayList<>();
+			for (JsonElement m : e.getAsJsonArray("marks"))
 			{
 				if (m.isJsonObject() && str(m.getAsJsonObject(), "kind") != null)
 				{
@@ -727,7 +718,7 @@ final class EncounterShelf
 	{
 		if (!e.has(k) || !e.get(k).isJsonArray())
 		{
-			return java.util.Collections.emptyList();
+			return Collections.emptyList();
 		}
 		List<String> out = new ArrayList<>();
 		for (JsonElement x : e.getAsJsonArray(k))
@@ -737,7 +728,7 @@ final class EncounterShelf
 				out.add(x.getAsString());
 			}
 		}
-		return java.util.Collections.unmodifiableList(out);
+		return Collections.unmodifiableList(out);
 	}
 
 	/** Whether the page keeps an entry's fight past its days (Row.stays, from the index). */
@@ -756,7 +747,7 @@ final class EncounterShelf
 		}
 		else if (!slots.equals(strs(e, "slots")))
 		{
-			com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+			JsonArray a = new JsonArray();
 			slots.forEach(a::add);
 			e.add("slots", a);
 			changed = true;
@@ -786,7 +777,7 @@ final class EncounterShelf
 			List<Filepath> parts = EncounterFiles.chain(dir(), file);
 			if (parts.isEmpty())
 			{
-				parts = java.util.Collections.singletonList(f);
+				parts = Collections.singletonList(f);
 			}
 			EncounterStrip.Names names = new EncounterStrip.Names();
 			EncounterFiles.eachJoined(parts, names::line);
@@ -901,7 +892,7 @@ final class EncounterShelf
 	 */
 	void reconcile(String channel, Map<String, boolean[]> fights, Runnable then)
 	{
-		reconcile(channel, fights, new java.util.HashMap<>(), new java.util.HashMap<>(), then);
+		reconcile(channel, fights, new HashMap<>(), new HashMap<>(), then);
 	}
 
 	/** As above, and a page fight no entry names found by its start and length ({@code times}: id to {at, ticks}, as the
@@ -909,7 +900,7 @@ final class EncounterShelf
 	 *  fight's (11/30/2026, Jace's featured Fractured Archive raid of 11/21, not in Kept for good). */
 	void reconcile(String channel, Map<String, boolean[]> fights, Map<String, double[]> times, Map<String, String> foes, Runnable then)
 	{
-		reconcile(channel, fights, times, foes, new java.util.HashMap<>(), then);
+		reconcile(channel, fights, times, foes, new HashMap<>(), then);
 	}
 
 	/** As above, each fight's marks {shown, kept for good, featured, a boss's best} (the fourth may be left off: false),
@@ -939,7 +930,7 @@ final class EncounterShelf
 					claimed.add(str(v.getAsJsonObject(), "fight"));
 				}
 			}
-			Map<String, double[]> open = new java.util.HashMap<>();
+			Map<String, double[]> open = new HashMap<>();
 			for (Map.Entry<String, double[]> t : times.entrySet())
 			{
 				if (!claimed.contains(t.getKey()) && t.getValue()[0] > 0)
@@ -1055,7 +1046,7 @@ final class EncounterShelf
 			{
 				boolean[] on = f.getValue();
 				boolean best = on.length > 3 && on[3];
-				List<String> filled = slots.getOrDefault(f.getKey(), java.util.Collections.emptyList());
+				List<String> filled = slots.getOrDefault(f.getKey(), Collections.emptyList());
 				if (here.contains(f.getKey()) || !(on[1] || on[2] || best || !filled.isEmpty()))
 				{
 					continue;
@@ -1343,7 +1334,7 @@ final class EncounterShelf
 		building.add(file);
 		run("reading " + file + "'s summary", () ->
 		{
-			Map<String, Object> base = new java.util.LinkedHashMap<>();
+			Map<String, Object> base = new LinkedHashMap<>();
 			Filepath target;
 			try
 			{
@@ -1383,8 +1374,8 @@ final class EncounterShelf
 						{
 							try
 							{
-								target.write(bytes, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
-									java.nio.file.StandardOpenOption.WRITE);
+								target.write(bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+									StandardOpenOption.WRITE);
 								noteMomentMade(file);
 								log.info("outside: {}'s moment: {} KB, built in {} ms; the client thread's share {} ms over {} frames taken ({} us a frame), the still scene {} ms, the buffer {} KB, {} frames kept; the tracks about {} KB, built at {} KB (frames {}x apart, {} dots a model at most; made smaller {} times for memory)",
 									file, bytes.length / 1024, ms, taken.clientNanos / 1_000_000, taken.framesTaken,
@@ -1427,7 +1418,7 @@ final class EncounterShelf
 					}
 				});
 			}
-			catch (java.util.concurrent.RejectedExecutionException ex)
+			catch (RejectedExecutionException ex)
 			{
 				// (the plugin stopping: the index keeps momentDue, so its send says why, next time)
 				building.remove(file);

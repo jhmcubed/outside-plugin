@@ -1,11 +1,7 @@
 package wiki.outside;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.*;
+import java.util.regex.*;
 
 /**
  * A recording's kill times, read from its own chat lines as it's summarized, so they go up with the fight
@@ -200,8 +196,8 @@ final class EncounterTimes
 		}
 		long cs = ticks * 60L;
 		long h = cs / 360_000, m = cs / 6000 % 60, sec = cs / 100 % 60, frac = cs % 100;
-		String tail = String.format(java.util.Locale.ROOT, "%02d.%02d", sec, frac);
-		return h > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%s", h, m, tail) : String.format(java.util.Locale.ROOT, "%d:%s", m, tail);
+		String tail = String.format(Locale.ROOT, "%02d.%02d", sec, frac);
+		return h > 0 ? String.format(Locale.ROOT, "%d:%02d:%s", h, m, tail) : String.format(Locale.ROOT, "%d:%s", m, tail);
 	}
 
 	/** Every kill's time read so far, in order. */

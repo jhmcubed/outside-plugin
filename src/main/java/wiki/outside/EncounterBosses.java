@@ -1,18 +1,13 @@
 package wiki.outside;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Every boss, raid and boss-type minigame the game has, and how the encounter recorder starts and ends a recording of
- * each (11/22/2026; plugin/docs/encounter-bosses.md is this table written up, with what was wrong and its sources).
+ * each (11/22/2026; its rows are the resources' bosses.txt; plugin/docs/encounter-bosses.md is the table
+ * written up, with what was wrong and its sources).
  * Read by Encounters for its decisions (where a recording starts on entering, which NPCs are a place's boss, which count
  * lines end it and which pass by, whose death ends it with no count line, how long a fight may go quiet), and by
  * EncounterBossesTest, which walks every row through those decisions against its own list of what each should do.
@@ -98,28 +93,27 @@ final class EncounterBosses
 		final int gone;
 		/** ticks out of its area (in no named area) before it's left */
 		final int grace;
-		/** the count line as the game words it, with where that wording comes from */
-		final String line;
 		/** a place of its own (area null): the recording's area, named for it; else null */
 		final Presence.Area place;
 
-		private Boss(Row r)
+		/** From its row: {@code f} is what differs from the usual (bosses.txt says what that is). */
+		private Boss(String name, String kind, Map<String, String> f)
 		{
-			name = r.name;
-			kind = r.kind;
-			area = r.area;
-			regions = r.regions;
-			start = r.start;
-			end = r.end;
-			npcs = lower(r.npcs);
-			deaths = r.deaths == null ? npcs : lower(r.deaths);
-			phases = Collections.unmodifiableSet(new HashSet<>(r.phases));
-			ends = r.ends == null ? null : lower(r.ends);
-			idle = r.idle;
-			gone = r.gone;
-			grace = r.grace;
-			line = r.line;
-			place = r.area == null && (r.start == Start.FIGHT) ? new Presence.Area(r.name, Presence.BOSS, r.regions) : null;
+			this.name = name;
+			this.kind = kind;
+			area = f.get("area");
+			Presence.Area p = area == null ? null : discord(area);
+			regions = p == null ? Table.ints(f.getOrDefault("regions", "")) : p.regions;
+			start = Start.valueOf(f.getOrDefault("start", "PLACE"));
+			end = End.valueOf(f.getOrDefault("end", "KILL"));
+			npcs = names(f.getOrDefault("npcs", area));
+			deaths = f.containsKey("deaths") ? names(f.get("deaths")) : npcs;
+			phases = Arrays.stream(Table.ints(f.getOrDefault("phases", ""))).boxed().collect(Collectors.toSet());
+			ends = f.containsKey("ends") ? names(f.get("ends")) : null;
+			idle = Integer.parseInt(f.getOrDefault("idle", "" + Encounters.OPEN_IDLE));
+			gone = Integer.parseInt(f.getOrDefault("gone", "0"));
+			grace = Integer.parseInt(f.getOrDefault("grace", "" + Encounters.LEFT_BOSS));
+			place = area == null && start == Start.FIGHT ? new Presence.Area(name, Presence.BOSS, regions) : null;
 		}
 
 		/** Whether it starts the tick they're in its area (an instance, as RuneLite's top-level world view says). */
@@ -199,321 +193,28 @@ final class EncounterBosses
 		}
 	}
 
-	/** A row as it's written below. */
-	private static final class Row
+	/** every row, in the table's order (bosses.txt) */
+	static final List<Boss> ALL = Table.rows("bosses.txt").map(r ->
 	{
-		final String name, kind;
-		String area;
-		int[] regions = new int[0];
-		Start start = Start.PLACE;
-		End end = End.KILL;
-		List<String> npcs = new ArrayList<>(), deaths, ends;
-		List<Integer> phases = new ArrayList<>();
-		int idle = Encounters.OPEN_IDLE, gone, grace = Encounters.LEFT_BOSS;
-		String line;
-
-		Row(String name, String kind)
+		Map<String, String> f = new HashMap<>();
+		for (int i = 2; i < r.length; i++)
 		{
-			this.name = name;
-			this.kind = kind;
+			String[] kv = r[i].split("=", 2);
+			f.put(kv[0], kv[1]);
 		}
-
-		/** Discord's area of this name (its regions read from Presence: a test checks each is there) */
-		Row area(String a)
-		{
-			area = a;
-			Presence.Area p = discord(a);
-			regions = p == null ? new int[0] : p.regions;
-			return this;
-		}
-
-		Row regions(int... r)
-		{
-			regions = r;
-			return this;
-		}
-
-		Row start(Start s)
-		{
-			start = s;
-			return this;
-		}
-
-		Row end(End e)
-		{
-			end = e;
-			return this;
-		}
-
-		Row npcs(String... n)
-		{
-			npcs.addAll(Arrays.asList(n));
-			return this;
-		}
-
-		Row deaths(String... n)
-		{
-			deaths = Arrays.asList(n);
-			return this;
-		}
-
-		Row phases(Integer... ids)
-		{
-			phases.addAll(Arrays.asList(ids));
-			return this;
-		}
-
-		Row ends(String... n)
-		{
-			ends = Arrays.asList(n);
-			return this;
-		}
-
-		Row idle(int t)
-		{
-			idle = t;
-			return this;
-		}
-
-		Row gone(int t)
-		{
-			gone = t;
-			return this;
-		}
-
-		Row grace(int t)
-		{
-			grace = t;
-			return this;
-		}
-
-		Row line(String l)
-		{
-			line = l;
-			return this;
-		}
-	}
-
-	private static final List<Row> ROWS = new ArrayList<>();
-
-	private static Row row(String name, String kind)
-	{
-		Row r = new Row(name, kind);
-		ROWS.add(r);
-		return r;
-	}
-
-	/** a boss at Discord's boss area of its own name (the npc the area's name, unless given) */
-	private static Row boss(String name)
-	{
-		return row(name, "boss").area(name);
-	}
-
-	/** a boss Discord has no area for: started by its fight anywhere (never in the Wilderness: Encounters' rule) */
-	private static Row own(String name)
-	{
-		return row(name, "boss").start(Start.FIGHT).gone(Encounters.WATCHED_GONE);
-	}
-
-	private static Row wilderness(String name, String line)
-	{
-		return row(name, "wilderness").start(Start.NEVER).end(End.NONE).npcs(name).idle(0).line(line);
-	}
-
-	// RL: RuneLite's ChatCommandsPluginTest quotes the line; Dink: Dink's tests do; RL's name: RuneLite's chat commands
-	// keep the kill count under this name (its boss-name table, longBossName, or Dink's cleanBossName): the line's own
-	// name, in the game's one form "Your <name> kill count is: <n>." (KILLCOUNT_PATTERN); hiscores: only the hiscores'
-	// name (RuneLite's HiscoreSkill) is known, the line's wording isn't quoted anywhere read, and any count line ends it.
-	static
-	{
-		// ---- Discord's boss areas (DiscordGameEventType's BOSS_*, every one)
-		boss("Abyssal Sire").line("Your Abyssal Sire kill count is: N. (RL's name: \"sire\")");
-		// (the wiki: "an instanced lair inside the Morytania Spider Cave")
-		boss("Araxxor").line("Your Araxxor kill count is: N. (hiscores; Dink's special-loot list)");
-		boss("Cerberus").line("Your Cerberus kill count is: 3273. (Dink)");
-		boss("Commander Zilyana").line("Your Commander Zilyana kill count is: N. (RL's name: \"zilyana\")");
-		boss("Corporeal Beast").line("Your Corporeal Beast kill count is: 4. (RL)");
-		// (the three kings each have their own count line and respawn on their own; fought together, the last one's line
-		// ends it)
-		boss("Dagannoth Kings").npcs("Dagannoth Rex", "Dagannoth Prime", "Dagannoth Supreme").end(End.LAST)
-			.line("Your Dagannoth Rex kill count is: N. (RL's names: \"rex\", \"prime\", \"supreme\"; one line a king)");
-		boss("Duke Sucellus").line("Your Duke Sucellus kill count is: N. (RL's name: \"duke\")");
-		boss("General Graardor").line("Your General Graardor kill count is: N. (RL's name: \"graardor\")");
-		boss("Giant Mole").line("Your Giant Mole kill count is: N. (RL's name: \"mole\")");
-		// (Dusk and Dawn: one count line for both, once both are down, so the line is the end; with no line, the death
-		// ends it only once the other's down too; the wiki: in an instance)
-		boss("Grotesque Guardians").npcs("Dusk", "Dawn")
-			.line("Your Grotesque Guardians kill count is: 179. (RL)");
-		boss("Hespori").line("Your Hespori kill count is: N. (hiscores)");
-		boss("Alchemical Hydra").line("Your Alchemical Hydra kill count is: N. (RL's name: \"hydra\")");
-		// (the wiki: "When the first form is killed, it takes 20 game ticks (12 seconds) for the transition into the
-		// second airborne form": the first form's death (NpcID.KALPHITE_QUEEN, 963) is a phase; the second is
-		// KALPHITE_FLYINGQUEEN, 965)
-		boss("Kalphite Queen").phases(963)
-			.line("Your Kalphite Queen kill count is: N. (RL's name: \"kq\"; RL quotes \"Your Kalphite Queen (Echo) kill count is:1\")");
-		// (the boss and its tentacles are "Whirlpool" till disturbed; a tentacle's fight starts it, only the Kraken's
-		// death ends it)
-		boss("Kraken").npcs("Kraken", "Enormous Tentacle").deaths("Kraken")
-			.line("Your Kraken kill count is: N. (hiscores)");
-		boss("Kree'arra").line("Your Kree'arra kill count is: 4. (RL)");
-		boss("K'ril Tsutsaroth").line("Your K'ril Tsutsaroth kill count is: 481 (Dink)");
-		boss("Nex").line("Your Nex kill count is: N. (hiscores)");
-		boss("Nightmare of Ashihama").npcs("The Nightmare", "Phosani's Nightmare")
-			.line("Your Nightmare kill count is: 1130 (RL); Your Phosani's Nightmare kill count is: N. (RL's name: \"phosani\")");
-		boss("Phantom Muspah").line("Your Phantom Muspah kill count is: N. (RL's name: \"muspah\")");
-		boss("Sarachnis").line("Your Sarachnis kill count is: N. (hiscores)");
-		boss("Skotizo").line("Your Skotizo kill count is: N. (hiscores)");
-		boss("Thermonuclear smoke devil").line("Your Thermonuclear smoke devil kill count is: N. (RL's name: \"thermy\")");
-		row("Tempoross", "skilling").area("Tempoross").start(Start.NEVER).end(End.NONE).idle(0)
-			.line("Your Tempoross kill count is: 55. (RL)");
-		boss("The Leviathan").line("Your Leviathan kill count is: N. (RL's name: \"the leviathan\" is \"Leviathan\"; Dink: the line's name isn't the NPC's)");
-		// (Branda and Eldric: one count line for both, once both are down, so the line is the end (the first one down
-		// lies as a corpse to loot, which isn't "up"); with no line, as Dusk and Dawn; the wiki: "an additional player can
-		// join the instance")
-		boss("The Royal Titans").npcs("Branda the Fire Queen", "Eldric the Ice King")
-			.line("[not quoted by RuneLite or Dink; the hiscores' \"The Royal Titans\"; round four: the line names neither titan]");
-		boss("The Whisperer").line("Your Whisperer kill count is: N. (RL's name: \"the whisperer\" is \"Whisperer\"; Dink)");
-		boss("Vardorvis").line("Your Vardorvis kill count is: N. (RL's name: \"vard\")");
-		// (Vorkath's zombified spawn is another NPC, "Zombified Spawn": its death is nothing)
-		boss("Vorkath").line("Your Vorkath kill count is: 418. (EncountersTest; RL's name: \"vork\")");
-		row("Wintertodt", "skilling").area("Wintertodt").start(Start.NEVER).end(End.NONE).idle(0)
-			.line("Your subdued Wintertodt count is: 4. (RL)");
-		boss("Yama").line("Your Yama success count is: 227 (RL)");
-		boss("Zalcano").line("Your Zalcano kill count is: N. (hiscores)");
-		// (its three forms are all "Zulrah" in the cache: 2042, 2043, 2044)
-		boss("Zulrah").line("Your Zulrah kill count is: 4. (RL)");
-
-		// ---- Discord's raid areas (RAIDS_*)
-		row("Chambers of Xeric", "raid").area("Chambers of Xeric").start(Start.ENTRY).end(End.RAID).idle(0)
-			.line("Your completed Chambers of Xeric count is: 51. / Your completed Chambers of Xeric Challenge Mode count is: 13. (RL)");
-		row("Theatre of Blood", "raid").area("Theatre of Blood").start(Start.ENTRY).end(End.RAID).idle(0)
-			.line("Your completed Theatre of Blood count is: 73. / ...: Entry Mode count is / ...: Hard Mode count is (RL)");
-		row("Tombs of Amascut", "raid").area("Tombs of Amascut").start(Start.ENTRY).end(End.RAID).idle(0)
-			.line("Your completed Tombs of Amascut count is: 40. (Dink) / ...: Expert Mode count is: 1. / ...: Entry Mode count is: 3. (RL)");
-		row("The Fractured Archive", "raid").area("The Fractured Archive").start(Start.ENTRY).end(End.RAID).idle(0)
-			.line("Your completed Fractured Archive count is: 58. (his recordings; RL's name: \"tfa\" is \"Fractured Archive\")");
-		row("Jaltevas Pyramid", "raid").area("Jaltevas Pyramid").start(Start.NEVER).end(End.NONE).idle(0)
-			.line("(Tombs of Amascut's lobby)");
-		row("Osmumten's Burial Chamber", "raid").area("Osmumten's Burial Chamber").start(Start.NEVER).end(End.NONE).idle(0)
-			.line("(Tombs of Amascut's treasure room: a part of its recording)");
-
-		// ---- Discord's minigames that are a boss fight (MG_*)
-		// (the six brothers, then the chest: Barrows' reward window and its line end it, never a brother's death; the
-		// barrows and their tunnels are open, so the first brother's fight starts it; the run between crypts is long)
-		row("Barrows", "minigame").area("Barrows").start(Start.FIGHT).end(End.CHEST)
-			.npcs("Ahrim the Blighted", "Dharok the Wretched", "Guthan the Infested", "Karil the Tainted", "Torag the Corrupted",
-				"Verac the Defiled").deaths().ends("Barrows", "Barrows chest").idle(Encounters.RUN_IDLE)
-			.line("Your Barrows chest count is: 277. (RL)");
-		// (the waves to TzKal-Zuk: started on entering, ended only by Zuk's line (TzHaar-Ket-Rak's challenge lines too,
-		// in case its arena is a copy of the Inferno's), a death or leaving; RuneLite's Timers and Buffs reads the Inferno as
-		// region 9043 and the Fight Cave as 9551, and their pause, "The Inferno has been paused. You may now log out.")
-		row("The Inferno", "minigame").area("The Inferno").start(Start.ENTRY).end(End.WAVES).npcs("TzKal-Zuk").deaths()
-			.ends(addAll(new ArrayList<>(Collections.singletonList("TzKal-Zuk")), challenges()).toArray(new String[0]))
-			.idle(0).grace(Encounters.LEFT_RAID)
-			.line("Your TzKal-Zuk kill count is: 2. (RL)");
-		row("Tzhaar Fight Caves", "minigame").area("Tzhaar Fight Caves").start(Start.ENTRY).end(End.WAVES).npcs("TzTok-Jad")
-			.deaths().ends("TzTok-Jad").idle(0).grace(Encounters.LEFT_RAID)
-			.line("Your TzTok-Jad kill count is: 2. (RL)");
-		row("The Gauntlet", "minigame").area("The Gauntlet").start(Start.OWN).end(End.RUN).npcs("Crystalline Hunllef").idle(0)
-			.line("Your Gauntlet completion count is: 123. (RL)");
-		row("Corrupted Gauntlet", "minigame").area("Corrupted Gauntlet").start(Start.OWN).end(End.RUN).npcs("Corrupted Hunllef").idle(0)
-			.line("Your Corrupted Gauntlet completion count is: 4729. (RL)");
-		row("Fortis Colosseum", "minigame").area("Fortis Colosseum").start(Start.OWN).end(End.RUN).npcs("Sol Heredit").idle(0)
-			.line("Your Sol Heredit kill count is: N. (RL's name: \"colosseum\" is \"Sol Heredit\")");
-		row("Fortis Colosseum Lobby", "minigame").area("Fortis Colosseum Lobby").start(Start.NEVER).end(End.NONE).idle(0)
-			.line("(the Colosseum's lobby)");
-
-		// ---- bosses Discord has no area for: started by their boss's fight wherever it is (the hiscores' bosses)
-		// (the wiki: a public lair in Varrock Sewers, Discord's dungeon, or a private instance)
-		own("Scurrius").npcs("Scurrius").regions(13210).line("Your Scurrius kill count is: N. (hiscores)");
-		// (the wiki: a world boss in the Darkfrost, or an instance by the meeting flag; its tail and body are fought too)
-		own("The Hueycoatl").npcs("The Hueycoatl", "Hueycoatl tail", "Hueycoatl body").deaths("The Hueycoatl").regions(5939)
-			.line("Your Hueycoatl kill count is: N. (RL's name: \"the hueycoatl\" is \"Hueycoatl\"; Dink)");
-		// (the wiki: "she can only be fought solo in an instanced area")
-		own("Amoxliatl").npcs("Amoxliatl").regions(5446).line("Your Amoxliatl kill count is: N. (RL's name: \"amox\")");
-		// (the wiki, "Moons of Peril": three moons fought one by one, restocking between, then the Lunar Chest, "like the
-		// Barrows"; the moons aren't in sight between fights; RuneLite's Timers and Buffs: the Eclipse Moon's region 6038)
-		own("Moons of Peril").npcs("Blue Moon", "Eclipse Moon", "Blood Moon").deaths().end(End.CHEST)
-			.ends("Lunar Chest").idle(Encounters.RUN_IDLE * 2).gone(0).regions(5783, 6038, 5526)
-			.line("Your Lunar Chest count is: 30. (Dink)");
-		// (the wiki: "teleported into an empty, instanced version of the field"; Demonic Brutus after Desert Treasure II)
-		own("Brutus").npcs("Brutus", "Demonic Brutus").regions(12851).line("Your Brutus kill count is: N. (hiscores)");
-		own("Mad Angel").npcs("Mad Angel").regions(10018).line("Your Mad Angel kill count is: N. (hiscores)");
-		// (the wiki: "the fight takes place inside an instance"; its loot is the corpse's, "Maggot King Corpse")
-		own("Maggot King").npcs("Maggot King").line("Your Maggot King kill count is: N. (hiscores; RL's Loot Tracker)");
-		own("Shellbane gryphon").npcs("Shellbane gryphon").line("Your Shellbane Gryphon kill count is: N. (hiscores)");
-		// (the count comes as its chest is opened after the fight (Dink: "chests opened"): no end at its death)
-		own("Obor").npcs("Obor").deaths()
-			.line("[not quoted; by Bryophyta's: \"Your Obor chests opened count is: N.\"; the wiki: the kill count and the chest after the fight]");
-		own("Bryophyta").npcs("Bryophyta").deaths().regions(12955)
-			.line("Your Bryophyta chests opened count is: 5. (Dink)");
-		own("The Mimic").npcs("The Mimic").line("Your Mimic kill count is: N. (hiscores)");
-		own("Deranged archaeologist").npcs("Deranged archaeologist").regions(14649)
-			.line("Your Deranged Archaeologist kill count is: N. (RL's name: \"deranged arch\")");
-		// (RuneLite's NightmareZonePlugin: "NMZ and the KBD lair uses the same region ID but NMZ uses planes 1-3 and KBD
-		// uses plane 0"; the wiki: "the lair itself is not in the Wilderness"; and its Private lever's instance)
-		own("King Black Dragon").npcs("King Black Dragon").regions(9033)
-			.line("Your King Black Dragon kill count is: 420. (Dink)");
-		// (the wiki: one to six JalTok-Jads at once, a challenge each, in Mor Ul Rek; its line names the challenge)
-		own("TzHaar-Ket-Rak's Challenges").npcs("JalTok-Jad").deaths().end(End.WAVES).ends(challenges().toArray(new String[0]))
-			.line("Your completion count for TzHaar-Ket-Rak's First Challenge is: 1. (RL)");
-		row("Doom of Mokhaiotl", "boss").start(Start.OWN).end(End.DELVE).npcs("Doom of Mokhaiotl", "Doom of Mokhaiotl (Shielded)",
-			"Doom of Mokhaiotl (Burrowed)").idle(0).line("(a delve's count lines pass by: Encounters' round four)");
-
-		// ---- the Wilderness: never (OutsidePlugin.held)
-		wilderness("Artio", "hiscores");
-		wilderness("Callisto", "hiscores");
-		wilderness("Calvar'ion", "RL's name: \"calvarion\"");
-		wilderness("Vet'ion", "RL's name: \"vetion\"");
-		wilderness("Spindel", "hiscores");
-		wilderness("Venenatis", "RL's name: \"vene\"");
-		wilderness("Chaos Elemental", "RL's name: \"chaos ele\"");
-		wilderness("Chaos Fanatic", "hiscores");
-		wilderness("Crazy archaeologist", "RL's name: \"crazy arch\"");
-		wilderness("Scorpia", "hiscores");
-
-		for (Row r : ROWS)
-		{
-			if (r.npcs.isEmpty() && r.area != null)
-			{
-				r.npcs.add(r.area);
-			}
-		}
-	}
-
-	/** TzHaar-Ket-Rak's challenges' names as their lines give them */
-	private static List<String> challenges()
-	{
-		List<String> l = new ArrayList<>();
-		for (String n : new String[]{"First", "Second", "Third", "Fourth", "Fifth", "Sixth"})
-		{
-			l.add("TzHaar-Ket-Rak's " + n + " Challenge");
-		}
-		return l;
-	}
-
-	private static List<String> addAll(List<String> to, List<String> more)
-	{
-		to.addAll(more);
-		return to;
-	}
-
-	/** every row, in the table's order */
-	static final List<Boss> ALL;
+		return new Boss(r[0], r[1], f);
+	}).collect(Collectors.toUnmodifiableList());
 	/** by Discord's area name, and a place of its own by its name */
 	private static final Map<String, Boss> BY_AREA = new HashMap<>();
 	/** a place of its own's rows by their bosses' names (lower case) */
 	private static final Map<String, Boss> BY_NPC = new HashMap<>();
 	/** rows made for a boss or raid area of Discord's the table doesn't know (a new one discord_areas.py brought in) */
-	private static final Map<String, Boss> MADE = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final Map<String, Boss> MADE = new ConcurrentHashMap<>();
 
 	static
 	{
-		List<Boss> all = new ArrayList<>();
-		for (Row r : ROWS)
+		for (Boss b : ALL)
 		{
-			Boss b = new Boss(r);
-			all.add(b);
 			if (b.area != null)
 			{
 				BY_AREA.put(b.area, b);
@@ -527,7 +228,6 @@ final class EncounterBosses
 				}
 			}
 		}
-		ALL = Collections.unmodifiableList(all);
 	}
 
 	/** The row for an area: Discord's (or a place of its own, by its name); a boss or raid area of Discord's the table
@@ -543,20 +243,8 @@ final class EncounterBosses
 		{
 			return b;
 		}
-		return MADE.computeIfAbsent(a.name, n ->
-		{
-			Row r = new Row(n, a.kind);
-			r.area = n;
-			r.regions = a.regions;
-			r.npcs.add(n);
-			if (Presence.RAID.equals(a.kind))
-			{
-				r.start = Start.ENTRY;
-				r.end = End.RAID;
-				r.idle = 0;
-			}
-			return new Boss(r);
-		});
+		return MADE.computeIfAbsent(a.name, n -> new Boss(n, a.kind, Presence.RAID.equals(a.kind)
+			? Map.of("area", n, "start", "ENTRY", "end", "RAID", "idle", "0") : Map.of("area", n)));
 	}
 
 	/** The row by its own name, or null. */
@@ -602,16 +290,11 @@ final class EncounterBosses
 		return s.replace(' ', ' ').trim().toLowerCase(Locale.ROOT);
 	}
 
-	private static Set<String> lower(List<String> names)
+	/** names with ", " between, as they're matched */
+	private static Set<String> names(String list)
 	{
-		Set<String> out = new java.util.LinkedHashSet<>();
-		for (String n : names)
-		{
-			out.add(norm(n));
-		}
-		return Collections.unmodifiableSet(out);
+		return list.isEmpty() ? Set.of() : Arrays.stream(list.split(", ")).map(EncounterBosses::norm).collect(Collectors.toUnmodifiableSet());
 	}
-
 	/** Discord's area of this name, or null */
 	static Presence.Area discord(String name)
 	{

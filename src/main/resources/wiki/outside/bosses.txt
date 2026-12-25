@@ -1,0 +1,190 @@
+# Every boss, raid and boss-type minigame, and how a recording of each starts and ends (EncounterBosses.java reads it,
+# and says what each word means; docs/encounter-bosses.md in the outstation repository has the sources).
+# A row a line: name | kind | what differs from the usual, as key=value. The usual: start=PLACE, end=KILL, npcs the
+# area's own name, deaths the npcs, ends any count line, idle=150, gone=0, grace=2 (ticks). Before each, its count line as
+# the game words it, with where that wording comes from:
+# RL: RuneLite's ChatCommandsPluginTest quotes the line; Dink: Dink's tests do; RL's name: RuneLite's chat commands
+# keep the kill count under this name (its boss-name table, longBossName, or Dink's cleanBossName): the line's own
+# name, in the game's one form "Your <name> kill count is: <n>." (KILLCOUNT_PATTERN); hiscores: only the hiscores'
+# name (RuneLite's HiscoreSkill) is known, the line's wording isn't quoted anywhere read, and any count line ends it.
+
+# ---- Discord's boss areas (DiscordGameEventType's BOSS_*, every one)
+# Your Abyssal Sire kill count is: N. (RL's name: "sire")
+Abyssal Sire | boss | area=Abyssal Sire
+# (the wiki: "an instanced lair inside the Morytania Spider Cave")
+# Your Araxxor kill count is: N. (hiscores; Dink's special-loot list)
+Araxxor | boss | area=Araxxor
+# Your Cerberus kill count is: 3273. (Dink)
+Cerberus | boss | area=Cerberus
+# Your Commander Zilyana kill count is: N. (RL's name: "zilyana")
+Commander Zilyana | boss | area=Commander Zilyana
+# Your Corporeal Beast kill count is: 4. (RL)
+Corporeal Beast | boss | area=Corporeal Beast
+# (the three kings each have their own count line and respawn on their own; fought together, the last one's line
+# ends it)
+# Your Dagannoth Rex kill count is: N. (RL's names: "rex", "prime", "supreme"; one line a king)
+Dagannoth Kings | boss | area=Dagannoth Kings | npcs=Dagannoth Rex, Dagannoth Prime, Dagannoth Supreme | end=LAST
+# Your Duke Sucellus kill count is: N. (RL's name: "duke")
+Duke Sucellus | boss | area=Duke Sucellus
+# Your General Graardor kill count is: N. (RL's name: "graardor")
+General Graardor | boss | area=General Graardor
+# Your Giant Mole kill count is: N. (RL's name: "mole")
+Giant Mole | boss | area=Giant Mole
+# (Dusk and Dawn: one count line for both, once both are down, so the line is the end; with no line, the death
+# ends it only once the other's down too; the wiki: in an instance)
+# Your Grotesque Guardians kill count is: 179. (RL)
+Grotesque Guardians | boss | area=Grotesque Guardians | npcs=Dusk, Dawn
+# Your Hespori kill count is: N. (hiscores)
+Hespori | boss | area=Hespori
+# Your Alchemical Hydra kill count is: N. (RL's name: "hydra")
+Alchemical Hydra | boss | area=Alchemical Hydra
+# (the wiki: "When the first form is killed, it takes 20 game ticks (12 seconds) for the transition into the
+# second airborne form": the first form's death (NpcID.KALPHITE_QUEEN, 963) is a phase; the second is
+# KALPHITE_FLYINGQUEEN, 965)
+# Your Kalphite Queen kill count is: N. (RL's name: "kq"; RL quotes "Your Kalphite Queen (Echo) kill count is:1")
+Kalphite Queen | boss | area=Kalphite Queen | phases=963
+# (the boss and its tentacles are "Whirlpool" till disturbed; a tentacle's fight starts it, only the Kraken's
+# death ends it)
+# Your Kraken kill count is: N. (hiscores)
+Kraken | boss | area=Kraken | npcs=Kraken, Enormous Tentacle | deaths=Kraken
+# Your Kree'arra kill count is: 4. (RL)
+Kree'arra | boss | area=Kree'arra
+# Your K'ril Tsutsaroth kill count is: 481 (Dink)
+K'ril Tsutsaroth | boss | area=K'ril Tsutsaroth
+# Your Nex kill count is: N. (hiscores)
+Nex | boss | area=Nex
+# Your Nightmare kill count is: 1130 (RL); Your Phosani's Nightmare kill count is: N. (RL's name: "phosani")
+Nightmare of Ashihama | boss | area=Nightmare of Ashihama | npcs=The Nightmare, Phosani's Nightmare
+# Your Phantom Muspah kill count is: N. (RL's name: "muspah")
+Phantom Muspah | boss | area=Phantom Muspah
+# Your Sarachnis kill count is: N. (hiscores)
+Sarachnis | boss | area=Sarachnis
+# Your Skotizo kill count is: N. (hiscores)
+Skotizo | boss | area=Skotizo
+# Your Thermonuclear smoke devil kill count is: N. (RL's name: "thermy")
+Thermonuclear smoke devil | boss | area=Thermonuclear smoke devil
+# Your Tempoross kill count is: 55. (RL)
+Tempoross | skilling | area=Tempoross | start=NEVER | end=NONE | idle=0
+# Your Leviathan kill count is: N. (RL's name: "the leviathan" is "Leviathan"; Dink: the line's name isn't the NPC's)
+The Leviathan | boss | area=The Leviathan
+# (Branda and Eldric: one count line for both, once both are down, so the line is the end (the first one down
+# lies as a corpse to loot, which isn't "up"); with no line, as Dusk and Dawn; the wiki: "an additional player can
+# join the instance")
+# [not quoted by RuneLite or Dink; the hiscores' "The Royal Titans"; round four: the line names neither titan]
+The Royal Titans | boss | area=The Royal Titans | npcs=Branda the Fire Queen, Eldric the Ice King
+# Your Whisperer kill count is: N. (RL's name: "the whisperer" is "Whisperer"; Dink)
+The Whisperer | boss | area=The Whisperer
+# Your Vardorvis kill count is: N. (RL's name: "vard")
+Vardorvis | boss | area=Vardorvis
+# (Vorkath's zombified spawn is another NPC, "Zombified Spawn": its death is nothing)
+# Your Vorkath kill count is: 418. (EncountersTest; RL's name: "vork")
+Vorkath | boss | area=Vorkath
+# Your subdued Wintertodt count is: 4. (RL)
+Wintertodt | skilling | area=Wintertodt | start=NEVER | end=NONE | idle=0
+# Your Yama success count is: 227 (RL)
+Yama | boss | area=Yama
+# Your Zalcano kill count is: N. (hiscores)
+Zalcano | boss | area=Zalcano
+# (its three forms are all "Zulrah" in the cache: 2042, 2043, 2044)
+# Your Zulrah kill count is: 4. (RL)
+Zulrah | boss | area=Zulrah
+
+# ---- Discord's raid areas (RAIDS_*)
+# Your completed Chambers of Xeric count is: 51. / Your completed Chambers of Xeric Challenge Mode count is: 13. (RL)
+Chambers of Xeric | raid | area=Chambers of Xeric | start=ENTRY | end=RAID | idle=0
+# Your completed Theatre of Blood count is: 73. / ...: Entry Mode count is / ...: Hard Mode count is (RL)
+Theatre of Blood | raid | area=Theatre of Blood | start=ENTRY | end=RAID | idle=0
+# Your completed Tombs of Amascut count is: 40. (Dink) / ...: Expert Mode count is: 1. / ...: Entry Mode count is: 3. (RL)
+Tombs of Amascut | raid | area=Tombs of Amascut | start=ENTRY | end=RAID | idle=0
+# Your completed Fractured Archive count is: 58. (his recordings; RL's name: "tfa" is "Fractured Archive")
+The Fractured Archive | raid | area=The Fractured Archive | start=ENTRY | end=RAID | idle=0
+# (Tombs of Amascut's lobby)
+Jaltevas Pyramid | raid | area=Jaltevas Pyramid | start=NEVER | end=NONE | idle=0
+# (Tombs of Amascut's treasure room: a part of its recording)
+Osmumten's Burial Chamber | raid | area=Osmumten's Burial Chamber | start=NEVER | end=NONE | idle=0
+
+# ---- Discord's minigames that are a boss fight (MG_*)
+# (the six brothers, then the chest: Barrows' reward window and its line end it, never a brother's death; the
+# barrows and their tunnels are open, so the first brother's fight starts it; the run between crypts is long)
+# Your Barrows chest count is: 277. (RL)
+Barrows | minigame | area=Barrows | start=FIGHT | end=CHEST | npcs=Ahrim the Blighted, Dharok the Wretched, Guthan the Infested, Karil the Tainted, Torag the Corrupted, Verac the Defiled | deaths= | ends=Barrows, Barrows chest | idle=500
+# (the waves to TzKal-Zuk: started on entering, ended only by Zuk's line (TzHaar-Ket-Rak's challenge lines too,
+# in case its arena is a copy of the Inferno's), a death or leaving; RuneLite's Timers and Buffs reads the Inferno as
+# region 9043 and the Fight Cave as 9551, and their pause, "The Inferno has been paused. You may now log out.")
+# Your TzKal-Zuk kill count is: 2. (RL)
+The Inferno | minigame | area=The Inferno | start=ENTRY | end=WAVES | npcs=TzKal-Zuk | deaths= | ends=TzKal-Zuk, TzHaar-Ket-Rak's First Challenge, TzHaar-Ket-Rak's Second Challenge, TzHaar-Ket-Rak's Third Challenge, TzHaar-Ket-Rak's Fourth Challenge, TzHaar-Ket-Rak's Fifth Challenge, TzHaar-Ket-Rak's Sixth Challenge | idle=0 | grace=50
+# Your TzTok-Jad kill count is: 2. (RL)
+Tzhaar Fight Caves | minigame | area=Tzhaar Fight Caves | start=ENTRY | end=WAVES | npcs=TzTok-Jad | deaths= | ends=TzTok-Jad | idle=0 | grace=50
+# Your Gauntlet completion count is: 123. (RL)
+The Gauntlet | minigame | area=The Gauntlet | start=OWN | end=RUN | npcs=Crystalline Hunllef | idle=0
+# Your Corrupted Gauntlet completion count is: 4729. (RL)
+Corrupted Gauntlet | minigame | area=Corrupted Gauntlet | start=OWN | end=RUN | npcs=Corrupted Hunllef | idle=0
+# Your Sol Heredit kill count is: N. (RL's name: "colosseum" is "Sol Heredit")
+Fortis Colosseum | minigame | area=Fortis Colosseum | start=OWN | end=RUN | npcs=Sol Heredit | idle=0
+# (the Colosseum's lobby)
+Fortis Colosseum Lobby | minigame | area=Fortis Colosseum Lobby | start=NEVER | end=NONE | idle=0
+
+# ---- bosses Discord has no area for: started by their boss's fight wherever it is (the hiscores' bosses)
+# (the wiki: a public lair in Varrock Sewers, Discord's dungeon, or a private instance)
+# Your Scurrius kill count is: N. (hiscores)
+Scurrius | boss | start=FIGHT | gone=50 | npcs=Scurrius | regions=13210
+# (the wiki: a world boss in the Darkfrost, or an instance by the meeting flag; its tail and body are fought too)
+# Your Hueycoatl kill count is: N. (RL's name: "the hueycoatl" is "Hueycoatl"; Dink)
+The Hueycoatl | boss | start=FIGHT | gone=50 | npcs=The Hueycoatl, Hueycoatl tail, Hueycoatl body | deaths=The Hueycoatl | regions=5939
+# (the wiki: "she can only be fought solo in an instanced area")
+# Your Amoxliatl kill count is: N. (RL's name: "amox")
+Amoxliatl | boss | start=FIGHT | gone=50 | npcs=Amoxliatl | regions=5446
+# (the wiki, "Moons of Peril": three moons fought one by one, restocking between, then the Lunar Chest, "like the
+# Barrows"; the moons aren't in sight between fights; RuneLite's Timers and Buffs: the Eclipse Moon's region 6038)
+# Your Lunar Chest count is: 30. (Dink)
+Moons of Peril | boss | start=FIGHT | npcs=Blue Moon, Eclipse Moon, Blood Moon | deaths= | end=CHEST | ends=Lunar Chest | idle=1000 | regions=5783 6038 5526
+# (the wiki: "teleported into an empty, instanced version of the field"; Demonic Brutus after Desert Treasure II)
+# Your Brutus kill count is: N. (hiscores)
+Brutus | boss | start=FIGHT | gone=50 | npcs=Brutus, Demonic Brutus | regions=12851
+# Your Mad Angel kill count is: N. (hiscores)
+Mad Angel | boss | start=FIGHT | gone=50 | npcs=Mad Angel | regions=10018
+# (the wiki: "the fight takes place inside an instance"; its loot is the corpse's, "Maggot King Corpse")
+# Your Maggot King kill count is: N. (hiscores; RL's Loot Tracker)
+Maggot King | boss | start=FIGHT | gone=50 | npcs=Maggot King
+# Your Shellbane Gryphon kill count is: N. (hiscores)
+Shellbane gryphon | boss | start=FIGHT | gone=50 | npcs=Shellbane gryphon
+# (the count comes as its chest is opened after the fight (Dink: "chests opened"): no end at its death)
+# [not quoted; by Bryophyta's: "Your Obor chests opened count is: N."; the wiki: the kill count and the chest after the fight]
+Obor | boss | start=FIGHT | gone=50 | npcs=Obor | deaths=
+# Your Bryophyta chests opened count is: 5. (Dink)
+Bryophyta | boss | start=FIGHT | gone=50 | npcs=Bryophyta | deaths= | regions=12955
+# Your Mimic kill count is: N. (hiscores)
+The Mimic | boss | start=FIGHT | gone=50 | npcs=The Mimic
+# Your Deranged Archaeologist kill count is: N. (RL's name: "deranged arch")
+Deranged archaeologist | boss | start=FIGHT | gone=50 | npcs=Deranged archaeologist | regions=14649
+# (RuneLite's NightmareZonePlugin: "NMZ and the KBD lair uses the same region ID but NMZ uses planes 1-3 and KBD
+# uses plane 0"; the wiki: "the lair itself is not in the Wilderness"; and its Private lever's instance)
+# Your King Black Dragon kill count is: 420. (Dink)
+King Black Dragon | boss | start=FIGHT | gone=50 | npcs=King Black Dragon | regions=9033
+# (the wiki: one to six JalTok-Jads at once, a challenge each, in Mor Ul Rek; its line names the challenge)
+# Your completion count for TzHaar-Ket-Rak's First Challenge is: 1. (RL)
+TzHaar-Ket-Rak's Challenges | boss | start=FIGHT | gone=50 | npcs=JalTok-Jad | deaths= | end=WAVES | ends=TzHaar-Ket-Rak's First Challenge, TzHaar-Ket-Rak's Second Challenge, TzHaar-Ket-Rak's Third Challenge, TzHaar-Ket-Rak's Fourth Challenge, TzHaar-Ket-Rak's Fifth Challenge, TzHaar-Ket-Rak's Sixth Challenge
+# (a delve's count lines pass by: Encounters' round four)
+Doom of Mokhaiotl | boss | start=OWN | end=DELVE | npcs=Doom of Mokhaiotl, Doom of Mokhaiotl (Shielded), Doom of Mokhaiotl (Burrowed) | idle=0
+
+# ---- the Wilderness: never (OutsidePlugin.held)
+# hiscores
+Artio | wilderness | start=NEVER | end=NONE | npcs=Artio | idle=0
+# hiscores
+Callisto | wilderness | start=NEVER | end=NONE | npcs=Callisto | idle=0
+# RL's name: "calvarion"
+Calvar'ion | wilderness | start=NEVER | end=NONE | npcs=Calvar'ion | idle=0
+# RL's name: "vetion"
+Vet'ion | wilderness | start=NEVER | end=NONE | npcs=Vet'ion | idle=0
+# hiscores
+Spindel | wilderness | start=NEVER | end=NONE | npcs=Spindel | idle=0
+# RL's name: "vene"
+Venenatis | wilderness | start=NEVER | end=NONE | npcs=Venenatis | idle=0
+# RL's name: "chaos ele"
+Chaos Elemental | wilderness | start=NEVER | end=NONE | npcs=Chaos Elemental | idle=0
+# hiscores
+Chaos Fanatic | wilderness | start=NEVER | end=NONE | npcs=Chaos Fanatic | idle=0
+# RL's name: "crazy arch"
+Crazy archaeologist | wilderness | start=NEVER | end=NONE | npcs=Crazy archaeologist | idle=0
+# hiscores
+Scorpia | wilderness | start=NEVER | end=NONE | npcs=Scorpia | idle=0

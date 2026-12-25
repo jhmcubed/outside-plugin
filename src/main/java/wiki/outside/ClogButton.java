@@ -1,14 +1,11 @@
 package wiki.outside;
 
-import net.runelite.api.Client;
-import net.runelite.api.FontID;
+import java.util.*;
+import net.runelite.api.*;
+import net.runelite.api.gameval.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.SpriteID;
-import net.runelite.api.widgets.JavaScriptCallback;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetPositionMode;
-import net.runelite.api.widgets.WidgetTextAlignment;
-import net.runelite.api.widgets.WidgetType;
+import net.runelite.api.widgets.*;
 
 /**
  * The Outside button in the collection log's header row (update 7, round two, 11/22/2026), drawn and placed as
@@ -58,7 +55,7 @@ final class ClogButton
 			return;
 		}
 		Widget[] there = parent.getChildren();
-		java.util.List<int[]> taken = new java.util.ArrayList<>();
+		List<int[]> taken = new ArrayList<>();
 		for (Widget c : there == null ? new Widget[0] : there)
 		{
 			if (c == null || c.isHidden() || c.getXPositionMode() != WidgetPositionMode.ABSOLUTE_RIGHT)

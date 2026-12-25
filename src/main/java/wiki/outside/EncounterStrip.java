@@ -1,18 +1,12 @@
 package wiki.outside;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import java.io.IOException;
+import java.io.StringReader;
+import java.math.*;
+import java.util.*;
+import java.util.regex.*;
 
 /**
  * What leaves the computer when an encounter goes on the player's Outside page (11/21/2026; ghillie's
@@ -57,7 +51,7 @@ final class EncounterStrip
 	}
 
 	/** RuneLite's HitsplatID for the player's own hitsplats: a block (a miss) and damage, of every colour and max hit */
-	static final java.util.Set<Integer> MINE = new java.util.HashSet<>(java.util.Arrays.asList(12, 16, 18, 20, 22, 24, 43, 44,
+	static final Set<Integer> MINE = new HashSet<>(Arrays.asList(12, 16, 18, 20, 22, 24, 43, 44,
 		45, 46, 47, 53, 55));
 
 	/** The fight's facts for its row and its card (strip.js's summary(); `killed` is this plugin's, below). */
@@ -366,7 +360,7 @@ final class EncounterStrip
 	/** A text split as JavaScript's text.split("\n") splits it: at each \n only, the piece after the last one too. */
 	static List<String> lines(String text)
 	{
-		return java.util.Arrays.asList(text.split("\n", -1));
+		return Arrays.asList(text.split("\n", -1));
 	}
 
 	static Stripped strip(String text)
@@ -507,7 +501,7 @@ final class EncounterStrip
 		private final Map<Object, Object> npcs = new LinkedHashMap<>();
 		private final Map<Object, Double> dealtTo = new LinkedHashMap<>();
 		/** the npcs (by id) the player's own hitsplats landed on */
-		private final java.util.Set<Object> mineIds = new java.util.HashSet<>();
+		private final Set<Object> mineIds = new HashSet<>();
 		// (this plugin's own: the NPCs that died in it, by id)
 		private final Set<Object> deadIds = new LinkedHashSet<>();
 		// (update 10: the kill times its chat lines give)
@@ -716,7 +710,7 @@ final class EncounterStrip
 			}
 			// (struck: its boss as the label names it among every npc hit, a miss on it too, else any)
 			String hitBoss = null;
-			java.util.Set<Object> hitIds = new java.util.HashSet<>(dealtTo.keySet());
+			Set<Object> hitIds = new HashSet<>(dealtTo.keySet());
 			hitIds.addAll(mineIds);
 			for (Object id : hitIds)
 			{
@@ -972,7 +966,7 @@ final class EncounterStrip
 				{
 					if (t.matches("(?i)0x[0-9a-f]+"))
 					{
-						return new java.math.BigInteger(t.substring(2), 16).doubleValue();
+						return new BigInteger(t.substring(2), 16).doubleValue();
 					}
 					if (t.matches("[+-]?Infinity"))
 					{
@@ -1047,297 +1041,52 @@ final class EncounterStrip
 
 		static Object parse(String s)
 		{
-			Parser p = new Parser(s);
-			p.ws();
-			Object v = p.value();
-			p.ws();
-			if (p.i != s.length())
+			try (JsonReader r = new JsonReader(new StringReader(s)))
 			{
-				throw new IllegalArgumentException("more after the value at " + p.i);
-			}
-			return v;
-		}
-
-		private static final class Parser
-		{
-			final String s;
-			int i;
-
-			Parser(String s)
-			{
-				this.s = s;
-			}
-
-			void ws()
-			{
-				while (i < s.length())
+				Object v = value(r);
+				if (r.peek() != JsonToken.END_DOCUMENT)
 				{
-					char c = s.charAt(i);
-					if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
-					{
-						i++;
-					}
-					else
-					{
-						break;
-					}
+					throw new IllegalArgumentException("more after the value");
 				}
-			}
-
-			IllegalArgumentException bad()
-			{
-				return new IllegalArgumentException("not JSON at " + i);
-			}
-
-			Object value()
-			{
-				if (i >= s.length())
-				{
-					throw bad();
-				}
-				char c = s.charAt(i);
-				switch (c)
-				{
-					case '{':
-						return object();
-					case '[':
-						return array();
-					case '"':
-						return string();
-					case 't':
-						return word("true", Boolean.TRUE);
-					case 'f':
-						return word("false", Boolean.FALSE);
-					case 'n':
-						return word("null", null);
-					default:
-						if (c == '-' || (c >= '0' && c <= '9'))
-						{
-							return number();
-						}
-						throw bad();
-				}
-			}
-
-			Object word(String w, Object v)
-			{
-				if (!s.startsWith(w, i))
-				{
-					throw bad();
-				}
-				i += w.length();
 				return v;
 			}
-
-			Object number()
+			catch (IOException | IllegalStateException e)
 			{
-				int start = i;
-				if (s.charAt(i) == '-')
-				{
-					i++;
-				}
-				if (i >= s.length())
-				{
-					throw bad();
-				}
-				if (s.charAt(i) == '0')
-				{
-					i++;
-				}
-				else if (s.charAt(i) >= '1' && s.charAt(i) <= '9')
-				{
-					while (i < s.length() && Character.isDigit(s.charAt(i)) && s.charAt(i) < 0x80)
-					{
-						i++;
-					}
-				}
-				else
-				{
-					throw bad();
-				}
-				if (i < s.length() && s.charAt(i) == '.')
-				{
-					i++;
-					int d = i;
-					while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9')
-					{
-						i++;
-					}
-					if (i == d)
-					{
-						throw bad();
-					}
-				}
-				if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E'))
-				{
-					i++;
-					if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-'))
-					{
-						i++;
-					}
-					int d = i;
-					while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9')
-					{
-						i++;
-					}
-					if (i == d)
-					{
-						throw bad();
-					}
-				}
-				return Double.parseDouble(s.substring(start, i));
+				throw new IllegalArgumentException("not JSON", e);
 			}
+		}
 
-			String string()
+		private static Object value(JsonReader r) throws IOException
+		{
+			switch (r.peek())
 			{
-				i++;
-				StringBuilder b = new StringBuilder();
-				while (true)
-				{
-					if (i >= s.length())
+				case BEGIN_OBJECT:
+					Map<String, Object> m = new LinkedHashMap<>();
+					r.beginObject();
+					while (r.hasNext())
 					{
-						throw bad();
+						m.put(r.nextName(), value(r));
 					}
-					char c = s.charAt(i++);
-					if (c == '"')
-					{
-						return b.toString();
-					}
-					if (c < 0x20)
-					{
-						throw bad();
-					}
-					if (c != '\\')
-					{
-						b.append(c);
-						continue;
-					}
-					if (i >= s.length())
-					{
-						throw bad();
-					}
-					char x = s.charAt(i++);
-					switch (x)
-					{
-						case '"':
-							b.append('"');
-							break;
-						case '\\':
-							b.append('\\');
-							break;
-						case '/':
-							b.append('/');
-							break;
-						case 'b':
-							b.append('\b');
-							break;
-						case 'f':
-							b.append('\f');
-							break;
-						case 'n':
-							b.append('\n');
-							break;
-						case 'r':
-							b.append('\r');
-							break;
-						case 't':
-							b.append('\t');
-							break;
-						case 'u':
-							if (i + 4 > s.length())
-							{
-								throw bad();
-							}
-							int v = 0;
-							for (int k = 0; k < 4; k++)
-							{
-								int h = Character.digit(s.charAt(i + k), 16);
-								if (h < 0 || s.charAt(i + k) > 0x7f)
-								{
-									throw bad();
-								}
-								v = v * 16 + h;
-							}
-							i += 4;
-							b.append((char) v);
-							break;
-						default:
-							throw bad();
-					}
-				}
-			}
-
-			List<Object> array()
-			{
-				i++;
-				List<Object> list = new ArrayList<>();
-				ws();
-				if (i < s.length() && s.charAt(i) == ']')
-				{
-					i++;
-					return list;
-				}
-				while (true)
-				{
-					ws();
-					list.add(value());
-					ws();
-					if (i >= s.length())
-					{
-						throw bad();
-					}
-					char c = s.charAt(i++);
-					if (c == ']')
-					{
-						return list;
-					}
-					if (c != ',')
-					{
-						throw bad();
-					}
-				}
-			}
-
-			Map<String, Object> object()
-			{
-				i++;
-				Map<String, Object> m = new LinkedHashMap<>();
-				ws();
-				if (i < s.length() && s.charAt(i) == '}')
-				{
-					i++;
+					r.endObject();
 					return m;
-				}
-				while (true)
-				{
-					ws();
-					if (i >= s.length() || s.charAt(i) != '"')
+				case BEGIN_ARRAY:
+					List<Object> list = new ArrayList<>();
+					r.beginArray();
+					while (r.hasNext())
 					{
-						throw bad();
+						list.add(value(r));
 					}
-					String k = string();
-					ws();
-					if (i >= s.length() || s.charAt(i++) != ':')
-					{
-						throw bad();
-					}
-					ws();
-					m.put(k, value());
-					ws();
-					if (i >= s.length())
-					{
-						throw bad();
-					}
-					char c = s.charAt(i++);
-					if (c == '}')
-					{
-						return m;
-					}
-					if (c != ',')
-					{
-						throw bad();
-					}
-				}
+					r.endArray();
+					return list;
+				case STRING:
+					return r.nextString();
+				case BOOLEAN:
+					return r.nextBoolean();
+				case NULL:
+					r.nextNull();
+					return null;
+				default:
+					return Double.parseDouble(r.nextString());
 			}
 		}
 

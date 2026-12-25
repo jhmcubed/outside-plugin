@@ -1,12 +1,8 @@
 package wiki.outside;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import com.google.gson.*;
+import java.util.*;
+import java.util.regex.*;
 
 /**
  * Kill counts and clue counts as the game's chat says them (11/16/2026, Jace: field reports for Hub players without
@@ -163,7 +159,7 @@ final class Counts
 			JsonObject sh = new JsonObject();
 			shares.forEach((b, a) ->
 			{
-				com.google.gson.JsonArray x = new com.google.gson.JsonArray();
+				JsonArray x = new JsonArray();
 				x.add((int) a[0]);
 				x.add(Math.round(a[1] * 10000) / 10000.0);
 				x.add(Math.round(a[2] * 10000) / 10000.0);
@@ -191,7 +187,7 @@ final class Counts
 			{
 				try
 				{
-					com.google.gson.JsonArray a = e.getValue().getAsJsonArray();
+					JsonArray a = e.getValue().getAsJsonArray();
 					int m = a.get(0).getAsInt();
 					double sum = a.get(1).getAsDouble(), pet = a.size() > 2 ? a.get(2).getAsDouble() : Math.min(m, sum);
 					if (m > 0 && m <= TOP && sum >= 0 && sum <= m * SHARE_MOST && pet >= 0 && pet <= m && shares.size() < MOST)

@@ -1,85 +1,51 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonNull;
+import com.google.gson.*;
 import com.google.inject.Provides;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import javax.inject.Inject;
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Perspective;
-import net.runelite.api.Scene;
-import net.runelite.api.SceneTileModel;
-import net.runelite.api.SceneTilePaint;
-import net.runelite.api.Tile;
-import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
-import net.runelite.api.EnumComposition;
-import net.runelite.api.EnumID;
-import net.runelite.api.GameState;
-import net.runelite.api.IndexedObjectSet;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.MenuAction;
-import net.runelite.api.NPC;
-import net.runelite.api.Player;
-import net.runelite.api.Skill;
-import net.runelite.api.WorldEntity;
-import net.runelite.api.WorldType;
-import net.runelite.api.WorldView;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.StatChanged;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.ChatMessage;
-import net.runelite.api.events.CommandExecuted;
-import net.runelite.api.events.MenuOptionClicked;
-import net.runelite.api.events.WidgetLoaded;
-import net.runelite.api.Model;
-import net.runelite.api.widgets.Widget;
-import net.runelite.client.util.Text;
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.MediaType;
-import okhttp3.RequestBody;
+import java.awt.*;
+import java.awt.datatransfer.StringSelection;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.HashSet;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.*;
+import java.util.regex.*;
+import java.util.zip.CRC32;
+import javax.imageio.ImageIO;
+import javax.inject.Inject;
+import javax.swing.*;
+import net.runelite.api.*;
+import net.runelite.api.coords.*;
+import net.runelite.api.events.*;
+import net.runelite.api.gameval.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.RuneLite;
 import net.runelite.client.callback.ClientThread;
-import net.runelite.client.chat.QueuedMessage;
-import net.runelite.client.config.ConfigManager;
-import net.runelite.client.config.RuneScapeProfile;
-import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.ConfigChanged;
-import net.runelite.client.game.ItemManager;
-import net.runelite.client.plugins.Plugin;
-import net.runelite.client.plugins.PluginDescriptor;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.runelite.client.chat.*;
+import net.runelite.client.config.*;
+import net.runelite.client.eventbus.*;
+import net.runelite.client.events.*;
+import net.runelite.client.game.*;
+import net.runelite.client.game.chatbox.ChatboxItemSearch;
+import net.runelite.client.plugins.*;
+import net.runelite.client.plugins.loottracker.LootReceived;
+import net.runelite.client.ui.*;
+import net.runelite.client.util.*;
+import net.runelite.http.api.loottracker.LootRecordType;
+import okhttp3.*;
+import org.slf4j.*;
 
 /**
  * Outside: the player's own game on their Outside page, each part behind its own switch: what they wear and carry
@@ -145,14 +111,14 @@ public class OutsidePlugin extends Plugin
 
 	// (the game's own item search in the chatbox, as the bank tags' icon picker: the goal item's, 11/17/2026)
 	@Inject
-	private net.runelite.client.game.chatbox.ChatboxItemSearch goalSearch;
+	private ChatboxItemSearch goalSearch;
 
 	// (the chat's !outside, 12/03/2026: LogCommand)
 	@Inject
-	private net.runelite.client.chat.ChatCommandManager chatCommands;
+	private ChatCommandManager chatCommands;
 
 	@Inject
-	private net.runelite.client.game.ChatIconManager chatIcons;
+	private ChatIconManager chatIcons;
 
 	/** each item's chat icon (ChatIconManager's id), reserved the first time a line shows it; the client's thread */
 	private final Map<Integer, Integer> logIcons = new HashMap<>();
@@ -166,7 +132,7 @@ public class OutsidePlugin extends Plugin
 		}
 	};
 	/** when each ask in the last minute went (LogCommand.ASKS_A_MINUTE at most) */
-	private final java.util.ArrayDeque<Long> logAsked = new java.util.ArrayDeque<>();
+	private final ArrayDeque<Long> logAsked = new ArrayDeque<>();
 
 	@Inject
 	private ChatMessageManager chat;
@@ -249,10 +215,10 @@ public class OutsidePlugin extends Plugin
 	private static final MediaType JSON = MediaType.parse("application/json");
 	/** the encounters (11/21/2026): the recorder, on RuneLite's event bus while the plugin's on, and its files */
 	@Inject
-	private net.runelite.client.eventbus.EventBus eventBus;
+	private EventBus eventBus;
 	/** the frame as drawn, for the loot window's picture (round three) */
 	@Inject
-	private net.runelite.client.ui.DrawManager drawManager;
+	private DrawManager drawManager;
 	private Encounters encounters;
 	private EncounterShelf shelf;
 	/** an encounter's file going up gzipped: 8 MB at most (the relay's MAX_FIGHT) */
@@ -263,9 +229,9 @@ public class OutsidePlugin extends Plugin
 	private static final MediaType GIF = MediaType.parse("image/gif");
 	/** (11/21/2026, round two) each recording's scene moment makings, by its packed file, till it's packed and built; the
 	 *  sender's timer and whether a send is under way */
-	private final Map<String, EncounterScene.Taken> takenFor = new java.util.concurrent.ConcurrentHashMap<>();
+	private final Map<String, EncounterScene.Taken> takenFor = new ConcurrentHashMap<>();
 	private ScheduledFuture<?> sendTimer;
-	private final java.util.concurrent.atomic.AtomicBoolean sending = new java.util.concurrent.atomic.AtomicBoolean();
+	private final AtomicBoolean sending = new AtomicBoolean();
 	/** the board beside the Doom of Mokhaiotl (the Delve Calculator plugin's: its scoreboard interface, each level's
 	 *  count in child 46 + 3 a level, 1 to 8, then the waves past 8) */
 	private static final int DELVE_BOARD = 920, DELVE_FIRST = 46, DELVE_STEP = 3;
@@ -274,11 +240,11 @@ public class OutsidePlugin extends Plugin
 	private ConfigManager configManager;
 
 	@Inject
-	private net.runelite.client.ui.ClientToolbar clientToolbar;
+	private ClientToolbar clientToolbar;
 
 	/** the side tab (11/15/2026; OutsidePanel) and its button */
 	private OutsidePanel panel;
-	private net.runelite.client.ui.NavigationButton navButton;
+	private NavigationButton navButton;
 
 	@Provides
 	OutsideConfig provideConfig(ConfigManager configManager)
@@ -291,7 +257,7 @@ public class OutsidePlugin extends Plugin
 	{
 		keepBankForPages();
 		panel = new OutsidePanel(panelHooks());
-		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
+		navButton = NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
 		logCommandOn(config.logCommand());
 		shelf = new EncounterShelf(gson, this::getPluginDirectory);
@@ -752,7 +718,7 @@ public class OutsidePlugin extends Plugin
 
 	/** the game's chat line for a new collection log slot (its "Collection log - New addition notification" setting;
 	 *  Dink's CollectionNotifier reads the same line) */
-	private static final java.util.regex.Pattern CLOG_ADDED = java.util.regex.Pattern.compile("^New item added to your collection log: (.+?)\\s*$");
+	private static final Pattern CLOG_ADDED = Pattern.compile("^New item added to your collection log: (.+?)\\s*$");
 	/** at most this many slots' names with one update */
 	static final int CLOG_NEW_MOST = 8;
 	/** the slots the chat named since the last update went */
@@ -767,7 +733,7 @@ public class OutsidePlugin extends Plugin
 	/** The item a chat line says was added to the collection log, or null. */
 	static String clogAdded(String line)
 	{
-		java.util.regex.Matcher m = line == null ? null : CLOG_ADDED.matcher(line);
+		Matcher m = line == null ? null : CLOG_ADDED.matcher(line);
 		return m != null && m.matches() ? m.group(1).trim() : null;
 	}
 
@@ -806,8 +772,8 @@ public class OutsidePlugin extends Plugin
 	 *  hasn't said its count. */
 	private JsonObject clogRead()
 	{
-		int count = client.getVarpValue(net.runelite.api.gameval.VarPlayerID.COLLECTION_COUNT);
-		int max = client.getVarpValue(net.runelite.api.gameval.VarPlayerID.COLLECTION_COUNT_MAX);
+		int count = client.getVarpValue(VarPlayerID.COLLECTION_COUNT);
+		int max = client.getVarpValue(VarPlayerID.COLLECTION_COUNT_MAX);
 		if (count <= 0 || max <= 0 || count > max)
 		{
 			return null;
@@ -867,11 +833,11 @@ public class OutsidePlugin extends Plugin
 	{
 		return config.clog() && config.send() && key() != null
 			&& client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) != 1
-			&& net.runelite.client.config.RuneScapeProfileType.getCurrent(client) == net.runelite.client.config.RuneScapeProfileType.STANDARD;
+			&& RuneScapeProfileType.getCurrent(client) == RuneScapeProfileType.STANDARD;
 	}
 
 	@Subscribe
-	public void onScriptPostFired(net.runelite.api.events.ScriptPostFired e)
+	public void onScriptPostFired(ScriptPostFired e)
 	{
 		if (e.getScriptId() != Clog.SETUP)
 		{
@@ -913,17 +879,17 @@ public class OutsidePlugin extends Plugin
 	private volatile boolean clogPressed;
 
 	@Subscribe
-	public void onScriptPreFired(net.runelite.api.events.ScriptPreFired e)
+	public void onScriptPreFired(ScriptPreFired e)
 	{
 		// (a new collection log slot's pop-up, as Dink reads it: the notification script starts, and its delay script
 		// finds the title and text it set; SlotPopup)
-		if (e.getScriptId() == net.runelite.api.ScriptID.NOTIFICATION_START)
+		if (e.getScriptId() == ScriptID.NOTIFICATION_START)
 		{
 			slotPopup.start();
 		}
-		else if (e.getScriptId() == net.runelite.api.ScriptID.NOTIFICATION_DELAY)
+		else if (e.getScriptId() == ScriptID.NOTIFICATION_DELAY)
 		{
-			slotPopup.shown(client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_TITLE), client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_MAIN),
+			slotPopup.shown(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE), client.getVarcStrValue(VarClientID.NOTIFICATION_MAIN),
 				client.getTickCount());
 		}
 		// (cheap here, once a slot: the rest of clogOn is asked as the read's taken)
@@ -939,7 +905,7 @@ public class OutsidePlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onVarbitChanged(net.runelite.api.events.VarbitChanged e)
+	public void onVarbitChanged(VarbitChanged e)
 	{
 		if (e.getVarpId() == VarPlayerID.COLLECTION_COUNT)
 		{
@@ -964,7 +930,7 @@ public class OutsidePlugin extends Plugin
 				say("your collection log goes up once " + wait);
 			}
 		}
-		if (!java.util.Objects.equals(wait, clogWait) || took)
+		if (!Objects.equals(wait, clogWait) || took)
 		{
 			clogWait = wait;
 			clogLine();
@@ -1173,7 +1139,7 @@ public class OutsidePlugin extends Plugin
 
 	/** Posts {"game": fields} to the relay (POST /game; docs/protocol.md, "The snapshot"), for the character logged in
 	 *  only, with a key for its page; `done` hears whether it was taken. A refused key stops it till the key changes. */
-	private void post(JsonObject fields, java.util.function.Consumer<Boolean> done)
+	private void post(JsonObject fields, Consumer<Boolean> done)
 	{
 		Attach a = key();
 		if (a == null || stopped || (character == null && !fields.has("off")))
@@ -1188,64 +1154,54 @@ public class OutsidePlugin extends Plugin
 		long sentXp = fields.has("skills") && fields.get("skills").isJsonObject() && fields.getAsJsonObject("skills").size() > 0 ? postXp : -1;
 		JsonObject msg = new JsonObject();
 		msg.add("game", fields);
-		Request req = new Request.Builder().url(a.postUrl(VERSION)).header("User-Agent", "outside-plugin/" + VERSION)
-			.post(RequestBody.create(JSON, Kit.wire(gson).toJson(msg))).build();
-		http.newCall(req).enqueue(new Callback()
+		Request.Builder req = new Request.Builder().url(a.postUrl(VERSION))
+			.post(RequestBody.create(JSON, Kit.wire(gson).toJson(msg)));
+		ask(req, ex ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			log.debug("outside: the relay's out of reach", ex);
+			if (done != null)
 			{
-				log.debug("outside: the relay's out of reach", ex);
-				if (done != null)
+				panel.snapStatus("the relay's out of reach: try again in a bit");
+				done.accept(false);
+			}
+		}, res ->
+		{
+			int code = res.code();
+			if (code == 403)
+			{
+				stopped = true;
+				say(challenging ? "someone else proved this name first, so your claim on it has ended"
+					: "the relay didn't take your station key: paste it again in the plugin's settings");
+			}
+			else if (code == 429 && done != null)
+			{
+				panel.snapStatus("too often: try again in a minute");
+			}
+			else if (code == 200 && res.body() != null)
+			{
+				// (what the page's proof did with it, while it's still to be made: docs/protocol.md "Proving a name")
+				try
 				{
-					panel.snapStatus("the relay's out of reach: try again in a bit");
-					done.accept(false);
+					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+					if (o != null && o.has("proof"))
+					{
+						proofSaid(o.get("proof").getAsString(), text(o, "why"), sentXp);
+					}
+				}
+				catch (IOException | RuntimeException ignored)
+				{
+					// (an answer it can't read: the update itself was taken)
 				}
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			// (taken, 204 or 200 with the proof's news: the pasted key kept with the account too. 11/19/2026, Jace's test
+			// in the game: only 200 kept it at first, and a taken update is 204 unless the page is still to be proven)
+			if (code == 204 || code == 200)
 			{
-				try (Response res = r)
-				{
-					int code = res.code();
-					if (code == 403)
-					{
-						stopped = true;
-						say(challenging ? "someone else proved this name first, so your claim on it has ended"
-							: "the relay didn't take your station key: paste it again in the plugin's settings");
-					}
-					else if (code == 429 && done != null)
-					{
-						panel.snapStatus("too often: try again in a minute");
-					}
-					else if (code == 200 && res.body() != null)
-					{
-						// (what the page's proof did with it, while it's still to be made: docs/protocol.md "Proving a name")
-						try
-						{
-							JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
-							if (o != null && o.has("proof"))
-							{
-								proofSaid(o.get("proof").getAsString(), o.has("why") ? o.get("why").getAsString() : null, sentXp);
-							}
-						}
-						catch (IOException | RuntimeException ignored)
-						{
-							// (an answer it can't read: the update itself was taken)
-						}
-					}
-					// (taken, 204 or 200 with the proof's news: the pasted key kept with the account too. 11/19/2026, Jace's test
-					// in the game: only 200 kept it at first, and a taken update is 204 unless the page is still to be proven)
-					if (code == 204 || code == 200)
-					{
-						keepKey(a);
-					}
-					if (done != null)
-					{
-						done.accept(code == 204 || code == 200);
-					}
-				}
+				keepKey(a);
+			}
+			if (done != null)
+			{
+				done.accept(code == 204 || code == 200);
 			}
 		});
 	}
@@ -1298,7 +1254,7 @@ public class OutsidePlugin extends Plugin
 			}
 			int ammo = client.getVarpValue(VarPlayerID.DIZANAS_QUIVER_TEMP_AMMO);
 			int amount = client.getVarpValue(VarPlayerID.DIZANAS_QUIVER_TEMP_AMMO_AMOUNT);
-			m.put("quiver", ammo > 0 && amount > 0 ? Kit.pair(ammo, amount) : com.google.gson.JsonNull.INSTANCE);
+			m.put("quiver", ammo > 0 && amount > 0 ? Kit.pair(ammo, amount) : JsonNull.INSTANCE);
 		}
 		else
 		{
@@ -1325,7 +1281,7 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 			JsonObject ch = new JsonObject();
-			for (Map.Entry<Integer, Integer> e : new java.util.TreeMap<>(charges).entrySet())
+			for (Map.Entry<Integer, Integer> e : new TreeMap<>(charges).entrySet())
 			{
 				if (here.contains(e.getKey()))
 				{
@@ -1765,11 +1721,11 @@ public class OutsidePlugin extends Plugin
 	}
 
 	/** The side tab's icon: a lime ✼, drawn here (no picture to ship). */
-	private static java.awt.image.BufferedImage tabIcon()
+	private static BufferedImage tabIcon()
 	{
-		java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = im.createGraphics();
-		g.setColor(new java.awt.Color(0xb9, 0xff, 0x00));
+		BufferedImage im = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = im.createGraphics();
+		g.setColor(new Color(0xb9, 0xff, 0x00));
 		g.fillRect(7, 1, 2, 14);
 		g.fillRect(1, 7, 14, 2);
 		for (int i = 0; i < 4; i++)
@@ -1834,7 +1790,7 @@ public class OutsidePlugin extends Plugin
 				say("switch on \"Goal items\" in the plugin's settings first");
 				return;
 			}
-			if (client.getGameState() != net.runelite.api.GameState.LOGGED_IN)
+			if (client.getGameState() != GameState.LOGGED_IN)
 			{
 				say("log in first: your goals are your account's own");
 				return;
@@ -2005,7 +1961,7 @@ public class OutsidePlugin extends Plugin
 		List<JsonObject> more = new ArrayList<>();
 		for (Goal.One g : k.pageOrder())
 		{
-			net.runelite.api.ItemComposition c = itemManager.getItemComposition(g.id);
+			ItemComposition c = itemManager.getItemComposition(g.id);
 			JsonObject model = shown == null && k.model ? goalModel(c) : null;
 			JsonObject one = Goal.body(g.id, c.getName(), model, g.got, g.counts);
 			if (shown == null)
@@ -2033,14 +1989,14 @@ public class OutsidePlugin extends Plugin
 	private int goalModelSaid;
 
 	/** The item's model as the game draws it (null: it couldn't be read, said in the chat; its picture goes instead). */
-	private JsonObject goalModel(net.runelite.api.ItemComposition c)
+	private JsonObject goalModel(ItemComposition c)
 	{
 		// (11/18/2026, the first goal on the Hub came without its model: its textures were copied whether it had any or
 		// not, and an item with none, most of them, threw there; now each step only as the item needs it, the model sent
 		// unlit if lighting it fails, and why it couldn't be read said in the chat)
 		JsonObject model = null;
 		String why = null;
-		net.runelite.api.ModelData md = null;
+		ModelData md = null;
 		try
 		{
 			md = client.loadModelData(c.getInventoryModel());
@@ -2133,7 +2089,7 @@ public class OutsidePlugin extends Plugin
 	/** Loot as RuneLite reads it (a kill's, or the Loot Tracker's: a raid's chest, a casket, a minigame's reward): a
 	 *  goal among it, it's got (11/18/2026, update 4: the collection log's line shows only the first time, and only
 	 *  with its notification on in the game's settings). */
-	private void goalLoot(java.util.Collection<net.runelite.client.game.ItemStack> items)
+	private void goalLoot(Collection<ItemStack> items)
 	{
 		if (items == null || !config.goal())
 		{
@@ -2144,7 +2100,7 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		for (net.runelite.client.game.ItemStack it : items)
+		for (ItemStack it : items)
 		{
 			Goal.One g = it == null ? null : k.find(itemManager.canonicalize(it.getId()));
 			if (g != null && g.got <= 0)
@@ -2158,19 +2114,19 @@ public class OutsidePlugin extends Plugin
 	// won't start. 11/19/2026: update 4 named these goalOnNpcLoot and goalOnLoot, to keep clear of the field reports'
 	// own listener, and the Hub's version wouldn't switch on. One listener now, which hands the reports theirs.)
 	@Subscribe
-	public void onNpcLootReceived(net.runelite.client.events.NpcLootReceived e)
+	public void onNpcLootReceived(NpcLootReceived e)
 	{
 		goalLoot(e.getItems());
 		dropGlimpse(e.getItems());
 	}
 
 	@Subscribe
-	public void onLootReceived(net.runelite.client.plugins.loottracker.LootReceived e)
+	public void onLootReceived(LootReceived e)
 	{
 		goalLoot(e.getItems());
 		// (a clue, a chest, a crate, a pocket: the Loot Tracker's; its monsters' drops are NpcLootReceived's already)
-		if (e.getType() == net.runelite.http.api.loottracker.LootRecordType.EVENT
-			|| e.getType() == net.runelite.http.api.loottracker.LootRecordType.PICKPOCKET)
+		if (e.getType() == LootRecordType.EVENT
+			|| e.getType() == LootRecordType.PICKPOCKET)
 		{
 			// (a raid's purple first: with a big drop too, the one recording carries both)
 			purpleGlimpse(e);
@@ -2179,14 +2135,14 @@ public class OutsidePlugin extends Plugin
 	}
 
 	/** A purple in a raid's reward chest (the Loot Tracker's reading of it): a glimpse, or a mark on the raid. */
-	private void purpleGlimpse(net.runelite.client.plugins.loottracker.LootReceived e)
+	private void purpleGlimpse(LootReceived e)
 	{
 		if (encounters == null || !config.glimpses() || !config.glimpsePurples() || e.getItems() == null)
 		{
 			return;
 		}
-		java.util.List<String> names = new java.util.ArrayList<>();
-		for (net.runelite.client.game.ItemStack it : e.getItems())
+		List<String> names = new ArrayList<>();
+		for (ItemStack it : e.getItems())
 		{
 			if (it != null)
 			{
@@ -2202,7 +2158,7 @@ public class OutsidePlugin extends Plugin
 
 	/** The game's own drops that come with no monster's death seen (Sailing's, some bosses'), as Dink reads them. */
 	@Subscribe
-	public void onServerNpcLoot(net.runelite.client.events.ServerNpcLoot e)
+	public void onServerNpcLoot(ServerNpcLoot e)
 	{
 		dropGlimpse(e.getItems());
 	}
@@ -2212,15 +2168,15 @@ public class OutsidePlugin extends Plugin
 	 * Exchange's prices), worth "Drops worth at least" or more, a glimpse (Encounters.glimpseDrop says whether one
 	 * starts: never in or just after an encounter).
 	 */
-	private void dropGlimpse(java.util.Collection<net.runelite.client.game.ItemStack> items)
+	private void dropGlimpse(Collection<ItemStack> items)
 	{
 		int least = config.glimpseDrops();
 		if (encounters == null || least <= 0 || !config.glimpses() || items == null)
 		{
 			return;
 		}
-		java.util.Map<Integer, Integer> stacks = new java.util.LinkedHashMap<>();
-		for (net.runelite.client.game.ItemStack it : items)
+		Map<Integer, Integer> stacks = new LinkedHashMap<>();
+		for (ItemStack it : items)
 		{
 			if (it != null && it.getQuantity() > 0)
 			{
@@ -2229,7 +2185,7 @@ public class OutsidePlugin extends Plugin
 		}
 		int best = -1;
 		long worth = 0;
-		for (java.util.Map.Entry<Integer, Integer> st : stacks.entrySet())
+		for (Map.Entry<Integer, Integer> st : stacks.entrySet())
 		{
 			long w = (long) itemManager.getItemPrice(st.getKey()) * st.getValue();
 			if (w > worth)
@@ -2337,22 +2293,8 @@ public class OutsidePlugin extends Plugin
 				{
 					return;
 				}
-				String url = a.keepUrl("motions") + "&first=" + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-				http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).post(RequestBody.create(JSON, "")).build()).enqueue(new Callback()
-				{
-					@Override
-					public void onFailure(Call call, IOException ex)
-					{
-						panel.status("the relay's out of reach");
-					}
-
-					@Override
-					public void onResponse(Call call, Response r)
-					{
-						r.close();
-						panel.status(name.isEmpty() ? "your page shows your model standing still first" : "your page shows \"" + name + "\" first");
-					}
-				});
+				String url = a.keepUrl("motions") + "&first=" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+				ask(new Request.Builder().url(url).post(RequestBody.create(JSON, "")), ex -> panel.status("the relay's out of reach"), r -> panel.status(name.isEmpty() ? "your page shows your model standing still first" : "your page shows \"" + name + "\" first"));
 			}
 
 			@Override
@@ -2431,15 +2373,7 @@ public class OutsidePlugin extends Plugin
 					panel.keyStatus("no key for this character yet");
 					return;
 				}
-				try
-				{
-					java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(stationKey().trim()), null);
-					panel.keyStatus("copied: on your other computer, paste it in Outside's settings (Advanced, Station key)");
-				}
-				catch (IllegalStateException | java.awt.HeadlessException ex)
-				{
-					panel.keyStatus("the clipboard's busy: try again");
-				}
+				copy(stationKey().trim(), panel::keyStatus, "copied: on your other computer, paste it in Outside's settings (Advanced, Station key)");
 			}
 
 			@Override
@@ -2463,15 +2397,7 @@ public class OutsidePlugin extends Plugin
 					panel.dinkStatus("make your page first");
 					return;
 				}
-				try
-				{
-					java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(a.dinkAddress()), null);
-					panel.dinkStatus("copied: paste it into Dink's Primary Webhook URLs, on its own line");
-				}
-				catch (IllegalStateException | java.awt.HeadlessException ex)
-				{
-					panel.dinkStatus("the clipboard's busy: try again");
-				}
+				copy(a.dinkAddress(), panel::dinkStatus, "copied: paste it into Dink's Primary Webhook URLs, on its own line");
 			}
 
 			@Override
@@ -2483,7 +2409,7 @@ public class OutsidePlugin extends Plugin
 					say("log in on a character with a page first");
 					return;
 				}
-				net.runelite.client.util.LinkBrowser.browse(a.aetherPage(friendsOnly ? watchCode(false) : null));
+				LinkBrowser.browse(a.aetherPage(friendsOnly ? watchCode(false) : null));
 			}
 
 			@Override
@@ -2492,14 +2418,14 @@ public class OutsidePlugin extends Plugin
 				Attach a = key();
 				if (a != null)
 				{
-					net.runelite.client.util.LinkBrowser.browse(a.page(friendsOnly ? watchCode(false) : null));
+					LinkBrowser.browse(a.page(friendsOnly ? watchCode(false) : null));
 				}
 			}
 
 			@Override
 			public void openLink(String url)
 			{
-				net.runelite.client.util.LinkBrowser.browse(url);
+				LinkBrowser.browse(url);
 			}
 
 			@Override
@@ -2514,30 +2440,16 @@ public class OutsidePlugin extends Plugin
 				JsonObject body = new JsonObject();
 				body.addProperty("code", code);
 				panel.accessStatus(on ? "making it friends only…" : "opening it to anyone…");
-				http.newCall(new Request.Builder().url(a.codeUrl())
-					.header("User-Agent", "outside-plugin/" + VERSION).put(RequestBody.create(JSON, gson.toJson(body))).build()).enqueue(new Callback()
+				ask(new Request.Builder().url(a.codeUrl()).put(json(body)), ex -> panel.accessStatus("the relay's out of reach: try again"), res ->
 				{
-					@Override
-					public void onFailure(Call call, IOException ex)
+					if (res.code() != 200)
 					{
-						panel.accessStatus("the relay's out of reach: try again");
+						panel.accessStatus("the relay said no (" + res.code() + ")");
+						return;
 					}
-
-					@Override
-					public void onResponse(Call call, Response r)
-					{
-						try (Response res = r)
-						{
-							if (res.code() != 200)
-							{
-								panel.accessStatus("the relay said no (" + res.code() + ")");
-								return;
-							}
-							friendsOnly = on;
-							panel.access(on);
-							panel.accessStatus(on ? "friends only now: copy the friends' link for them" : "open to anyone now");
-						}
-					}
+					friendsOnly = on;
+					panel.access(on);
+					panel.accessStatus(on ? "friends only now: copy the friends' link for them" : "open to anyone now");
 				});
 			}
 
@@ -2550,18 +2462,8 @@ public class OutsidePlugin extends Plugin
 					return;
 				}
 				// (the code the relay checks, read as it's pressed: kept here by relayCode, else this one's own)
-				relayCode(a, code -> javax.swing.SwingUtilities.invokeLater(() ->
-				{
-					try
-					{
-						java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(a.page(watchCode(true))), null);
-						panel.accessStatus("copied: give it only to friends");
-					}
-					catch (IllegalStateException | java.awt.HeadlessException ex)
-					{
-						panel.accessStatus("the clipboard's busy: try again");
-					}
-				}));
+				relayCode(a, code -> SwingUtilities.invokeLater(() ->
+					copy(a.page(watchCode(true)), panel::accessStatus, "copied: give it only to friends")));
 			}
 
 			@Override
@@ -2579,13 +2481,13 @@ public class OutsidePlugin extends Plugin
 			@Override
 			public void linkClaim(String code)
 			{
-				linkCall("POST", null, "&code=" + java.net.URLEncoder.encode(code, java.nio.charset.StandardCharsets.UTF_8));
+				linkCall("POST", null, "&code=" + URLEncoder.encode(code, StandardCharsets.UTF_8));
 			}
 
 			@Override
 			public void linkShown(String alt, boolean shown)
 			{
-				linkCall("POST", null, "&alt=" + java.net.URLEncoder.encode(alt, java.nio.charset.StandardCharsets.UTF_8) + "&shown=" + (shown ? "1" : "0"));
+				linkCall("POST", null, "&alt=" + URLEncoder.encode(alt, StandardCharsets.UTF_8) + "&shown=" + (shown ? "1" : "0"));
 			}
 
 			@Override
@@ -2603,40 +2505,26 @@ public class OutsidePlugin extends Plugin
 					return;
 				}
 				panel.accessStatus("taking it down…");
-				http.newCall(new Request.Builder().url(a.takeDownUrl())
-					.header("User-Agent", "outside-plugin/" + VERSION).delete().build()).enqueue(new Callback()
+				ask(new Request.Builder().url(a.takeDownUrl()).delete(), ex -> panel.accessStatus("the relay's out of reach: nothing was taken down"), res ->
 				{
-					@Override
-					public void onFailure(Call call, IOException ex)
+					if (res.code() != 204)
 					{
-						panel.accessStatus("the relay's out of reach: nothing was taken down");
+						panel.accessStatus("the relay said no (" + res.code() + "): nothing was taken down");
+						return;
 					}
-
-					@Override
-					public void onResponse(Call call, Response r)
+					// (the key's no good now: forgotten here too, and in the settings if it was this page's)
+					String gone = stationKey();
+					configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, "stationKey");
+					configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, "watchCode");
+					if (gone != null && gone.trim().equals(config.stationKey().trim()))
 					{
-						try (Response res = r)
-						{
-							if (res.code() != 204)
-							{
-								panel.accessStatus("the relay said no (" + res.code() + "): nothing was taken down");
-								return;
-							}
-						}
-						// (the key's no good now: forgotten here too, and in the settings if it was this page's)
-						String gone = stationKey();
-						configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, "stationKey");
-						configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, "watchCode");
-						if (gone != null && gone.trim().equals(config.stationKey().trim()))
-						{
-							configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
-						}
-						friendsOnly = false;
-						posted = false;   // (nothing more to say to a page that's gone)
-						panel.accessStatus(null);
-						panel.who(null);
-						say("your Outside page is taken down");
+						configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
 					}
+					friendsOnly = false;
+					posted = false;   // (nothing more to say to a page that's gone)
+					panel.accessStatus(null);
+					panel.who(null);
+					say("your Outside page is taken down");
 				});
 			}
 
@@ -2661,7 +2549,7 @@ public class OutsidePlugin extends Plugin
 			 *  the page's key, and the page opened with it in the fragment, which no server sees. The page, the relay
 			 *  and the fight pages take it for everything the owner does there, for 12 hours: the register, arranging
 			 *  and the theme song, the encounters' moments. */
-			private void owned(java.util.function.Consumer<String> status)
+			private void owned(Consumer<String> status)
 			{
 				Attach a = key();
 				if (a == null)
@@ -2669,38 +2557,24 @@ public class OutsidePlugin extends Plugin
 					status.accept("log in on a character with a page first");
 					return;
 				}
-				String token = Tend.token(new java.security.SecureRandom());
+				String token = Tend.token(new SecureRandom());
 				status.accept("opening your page…");
-				http.newCall(new Request.Builder().url(a.tendUrl())
-					.header("User-Agent", "outside-plugin/" + VERSION)
-					.post(RequestBody.create(JSON, Tend.body(token, gson))).build()).enqueue(new Callback()
+				ask(new Request.Builder().url(a.tendUrl())
+					.post(RequestBody.create(JSON, Tend.body(token, gson))), ex -> status.accept("the relay's out of reach: try again in a moment"), res ->
 				{
-					@Override
-					public void onFailure(Call call, IOException ex)
+					if (res.code() != 200)
 					{
-						status.accept("the relay's out of reach: try again in a moment");
+						status.accept("the relay said no (" + res.code() + ")");
+						return;
 					}
-
-					@Override
-					public void onResponse(Call call, Response r)
+					status.accept("opened in your browser as its owner, for 12 hours in that browser");
+					// (read: what's there now isn't new any more)
+					if (notesLast > 0)
 					{
-						try (Response res = r)
-						{
-							if (res.code() != 200)
-							{
-								status.accept("the relay said no (" + res.code() + ")");
-								return;
-							}
-						}
-						status.accept("opened in your browser as its owner, for 12 hours in that browser");
-						// (read: what's there now isn't new any more)
-						if (notesLast > 0)
-						{
-							configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "registerSeen", Long.toString(notesLast));
-						}
-						panel.notes(0);
-						net.runelite.client.util.LinkBrowser.browse(a.tendPage(token));
+						configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "registerSeen", Long.toString(notesLast));
 					}
+					panel.notes(0);
+					LinkBrowser.browse(a.tendPage(token));
 				});
 			}
 			@Override
@@ -2817,10 +2691,10 @@ public class OutsidePlugin extends Plugin
 				{
 					try
 					{
-						java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(path), null);
+						Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(path), null);
 						panel.encounterStatus("copied: " + path);
 					}
-					catch (IllegalStateException | java.awt.HeadlessException ex)
+					catch (IllegalStateException | HeadlessException ex)
 					{
 						panel.encounterStatus("the clipboard's busy: it's " + path);
 					}
@@ -2830,29 +2704,7 @@ public class OutsidePlugin extends Plugin
 			@Override
 			public void discordOpened()
 			{
-				discordCall(false, null);
-			}
-
-			@Override
-			public void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses)
-			{
-				JsonObject o = new JsonObject();
-				if (webhook != null)
-				{
-					o.addProperty("url", webhook);
-				}
-				o.addProperty("all", all);
-				o.addProperty("best", best);
-				o.addProperty("slots", slots);
-				o.addProperty("kept", kept);
-				o.addProperty("glimpses", glimpses);
-				discordCall(false, o);
-			}
-
-			@Override
-			public void discordTest()
-			{
-				discordCall(true, new JsonObject());
+				discordCall(null, 0, null);
 			}
 
 			@Override
@@ -2879,19 +2731,19 @@ public class OutsidePlugin extends Plugin
 				}
 				JsonObject body = new JsonObject();
 				body.add("hooks", hooks);
-				discordOne(reveal >= 0 ? "reveal" : null, reveal, body);
+				discordCall(reveal >= 0 ? "reveal" : null, reveal, body);
 			}
 
 			@Override
 			public void discordTest(int i)
 			{
-				discordOne("test", i, new JsonObject());
+				discordCall("test", i, new JsonObject());
 			}
 
 			@Override
 			public void discordReveal(int i)
 			{
-				discordOne("reveal", i, null);
+				discordCall("reveal", i, null);
 			}
 		};
 	}
@@ -2906,8 +2758,8 @@ public class OutsidePlugin extends Plugin
 		if ((c == null || c.isEmpty()) && make)
 		{
 			byte[] b = new byte[9];
-			new java.security.SecureRandom().nextBytes(b);
-			c = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+			new SecureRandom().nextBytes(b);
+			c = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
 			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "watchCode", c);
 		}
 		return c == null ? "" : c;
@@ -2938,63 +2790,41 @@ public class OutsidePlugin extends Plugin
 
 	/** The page's watch code as the relay has it (GET /code with the key; "" for anyone), kept as this character's when
 	 *  there is one; null when the relay couldn't say (out of reach, or a key it won't take). */
-	private void relayCode(Attach a, java.util.function.Consumer<String> then)
+	private void relayCode(Attach a, Consumer<String> then)
 	{
-		http.newCall(new Request.Builder().url(a.codeUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.codeUrl()), ex -> then.accept(null), r ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			String code = null;
+			try (Response res = r)
 			{
-				then.accept(null);
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				String code = null;
-				try (Response res = r)
+				if (res.code() == 200 && res.body() != null)
 				{
-					if (res.code() == 200 && res.body() != null)
+					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+					if (o != null && o.has("code") && o.get("code").isJsonPrimitive())
 					{
-						JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
-						if (o != null && o.has("code") && o.get("code").isJsonPrimitive())
-						{
-							code = o.get("code").getAsString();
-						}
+						code = o.get("code").getAsString();
 					}
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					code = null;
-				}
-				if (code != null && !code.isEmpty() && !code.equals(watchCode(false)))
-				{
-					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "watchCode", code);
-				}
-				then.accept(code);
 			}
+			catch (IOException | RuntimeException ex)
+			{
+				code = null;
+			}
+			if (code != null && !code.isEmpty() && !code.equals(watchCode(false)))
+			{
+				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "watchCode", code);
+			}
+			then.accept(code);
 		});
 	}
 
 	/** Who sees the page, read as anyone would: the kept game refused without a code is friends only. */
 	private void readAccessOpen(Attach a)
 	{
-		http.newCall(new Request.Builder().url(a.gameReadUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.gameReadUrl()), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
-			{
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
-				{
-					friendsOnly = res.code() == 403;
-					panel.access(friendsOnly);
-				}
-			}
+			friendsOnly = res.code() == 403;
+			panel.access(friendsOnly);
 		});
 	}
 
@@ -3098,7 +2928,7 @@ public class OutsidePlugin extends Plugin
 		{
 			return null;
 		}
-		String n = shown.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s\u00a0_-]+", "_").replaceAll("^_+|_+$", "");
+		String n = shown.toLowerCase(Locale.ROOT).replaceAll("[\\s\u00a0_-]+", "_").replaceAll("^_+|_+$", "");
 		return n.length() <= 12 && n.matches("[a-z0-9]+(_[a-z0-9]+)*") ? n : null;
 	}
 
@@ -3110,7 +2940,7 @@ public class OutsidePlugin extends Plugin
 		{
 			return false;
 		}
-		String k = keyChannel.toLowerCase(java.util.Locale.ROOT);
+		String k = keyChannel.toLowerCase(Locale.ROOT);
 		return k.equals(character) || (k.indexOf('_') < 0 && k.equals(character.replace("_", "")));
 	}
 
@@ -3126,59 +2956,27 @@ public class OutsidePlugin extends Plugin
 		{
 			body.addProperty("account", account);
 		}
-		http.newCall(new Request.Builder().url(HOME_RELAY + "/claim").header("User-Agent", "outside-plugin/" + VERSION)
-			.post(RequestBody.create(JSON, gson.toJson(body))).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(HOME_RELAY + "/claim")
+			.post(json(body)), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			JsonObject o = json(body(res));
+			if (res.code() != 200 || o == null || !o.has("code") || Attach.parse(o.get("code").getAsString(), gson) == null
+				|| (o.has("proof") && "challenging".equals(o.get("proof").getAsString())))
 			{
+				return;
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			String gone = stationKey();
+			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
+			if (gone != null && gone.trim().equals(config.stationKey().trim()))
 			{
-				try (Response res = r)
-				{
-					JsonObject o = null;
-					try
-					{
-						o = gson.fromJson(res.body() != null ? res.body().string() : "", JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-					}
-					if (res.code() != 200 || o == null || !o.has("code") || Attach.parse(o.get("code").getAsString(), gson) == null
-						|| (o.has("proof") && "challenging".equals(o.get("proof").getAsString())))
-					{
-						return;
-					}
-					String gone = stationKey();
-					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
-					if (gone != null && gone.trim().equals(config.stationKey().trim()))
-					{
-						configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
-					}
-					syncDue = true;
-					say("your Outside page moved to Outside.wiki/" + name + " (your name as the game has it)");
-					http.newCall(new Request.Builder().url(old.takeDownUrl()).header("User-Agent", "outside-plugin/" + VERSION)
-						.delete().build()).enqueue(new Callback()
-					{
-						@Override
-						public void onFailure(Call call, IOException ex)
-						{
-						}
-
-						@Override
-						public void onResponse(Call call, Response r2)
-						{
-							r2.close();
-						}
-					});
-				}
-				catch (IOException ignored)
-				{
-				}
+				configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
 			}
+			syncDue = true;
+			say("your Outside page moved to Outside.wiki/" + name + " (your name as the game has it)");
+			ask(new Request.Builder().url(old.takeDownUrl())
+				.delete(), r2 ->
+			{
+			});
 		});
 	}
 
@@ -3192,12 +2990,66 @@ public class OutsidePlugin extends Plugin
 		JsonObject body = new JsonObject();
 		body.addProperty("to", name);
 		body.addProperty("account", account);
-		http.newCall(new Request.Builder().url(old.moveUrl()).header("User-Agent", "outside-plugin/" + VERSION)
-			.post(RequestBody.create(JSON, gson.toJson(body))).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(old.moveUrl())
+			.post(json(body)), res ->
+		{
+			JsonObject o = json(body(res));
+			if (res.code() != 200 || o == null || !o.has("code") || Attach.parse(o.get("code").getAsString(), gson) == null)
+			{
+				return;
+			}
+			String gone = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "stationKey");
+			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
+			if (gone != null && gone.trim().equals(config.stationKey().trim()))
+			{
+				configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
+			}
+			syncDue = true;
+			if (panel != null)
+			{
+				panel.who(name);
+				panel.otherKey(null, name);
+			}
+			say("your Outside page moved to Outside.wiki/" + name + ", your name as the game has it now");
+		});
+	}
+
+	/** Puts it on the clipboard and says so, or that it couldn't. */
+	private static void copy(String what, Consumer<String> say, String done)
+	{
+		try
+		{
+			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(what), null);
+			say.accept(done);
+		}
+		catch (IllegalStateException | HeadlessException ex)
+		{
+			say.accept("the clipboard's busy: try again");
+		}
+	}
+
+	/** An answer from the relay, closed once it's read. */
+	private interface Answer
+	{
+		void read(Response res) throws IOException;
+	}
+
+	private void ask(Request.Builder what, Answer answered)
+	{
+		ask(what, ex ->
+		{
+		}, answered);
+	}
+
+	/** Asks the relay through RuneLite's own client: {@code failed} when it's out of reach, else {@code answered}. */
+	private void ask(Request.Builder what, Consumer<IOException> failed, Answer answered)
+	{
+		http.newCall(what.header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
 		{
 			@Override
 			public void onFailure(Call call, IOException ex)
 			{
+				failed.accept(ex);
 			}
 
 			@Override
@@ -3205,37 +3057,43 @@ public class OutsidePlugin extends Plugin
 			{
 				try (Response res = r)
 				{
-					JsonObject o = null;
-					try
-					{
-						o = gson.fromJson(res.body() != null ? res.body().string() : "", JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-					}
-					if (res.code() != 200 || o == null || !o.has("code") || Attach.parse(o.get("code").getAsString(), gson) == null)
-					{
-						return;
-					}
-					String gone = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "stationKey");
-					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
-					if (gone != null && gone.trim().equals(config.stationKey().trim()))
-					{
-						configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
-					}
-					syncDue = true;
-					if (panel != null)
-					{
-						panel.who(name);
-						panel.otherKey(null, name);
-					}
-					say("your Outside page moved to Outside.wiki/" + name + ", your name as the game has it now");
+					answered.read(res);
 				}
-				catch (IOException ignored)
+				catch (IOException ex)
 				{
+					log.debug("outside: the relay's answer couldn't be read", ex);
 				}
 			}
 		});
+	}
+
+	private static String body(Response res) throws IOException
+	{
+		return res.body() == null ? "" : res.body().string();
+	}
+
+	private RequestBody json(JsonObject o)
+	{
+		return RequestBody.create(JSON, gson.toJson(o));
+	}
+
+	/** The JSON object in it, or null for an answer that isn't one (said by its code). */
+	private JsonObject json(String text)
+	{
+		try
+		{
+			return gson.fromJson(text, JsonObject.class);
+		}
+		catch (RuntimeException ignored)
+		{
+			return null;
+		}
+	}
+
+	/** A text or a number under this name, as text, or null. */
+	private static String text(JsonObject o, String name)
+	{
+		return o != null && o.has(name) && o.get(name).isJsonPrimitive() ? o.get(name).getAsString() : null;
 	}
 
 	/** Claims a page for the name (docs/protocol.md "Claiming a name"): the key that comes back goes in the settings,
@@ -3249,66 +3107,49 @@ public class OutsidePlugin extends Plugin
 		{
 			body.addProperty("account", account);
 		}
-		Request req = new Request.Builder().url(HOME_RELAY + "/claim").header("User-Agent", "outside-plugin/" + VERSION)
-			.post(RequestBody.create(JSON, gson.toJson(body))).build();
-		http.newCall(req).enqueue(new Callback()
+		Request.Builder req = new Request.Builder().url(HOME_RELAY + "/claim")
+			.post(json(body));
+		ask(req, ex -> panel.claiming(false, "the relay's out of reach: try again in a bit"), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
+			{
+				String text = body(res);
+				JsonObject o = json(text);
+				if (res.code() == 200 && o != null && o.has("code") && Attach.parse(o.get("code").getAsString(), gson) != null)
+				{
+					boolean back = o.has("proof") && "challenging".equals(o.get("proof").getAsString());
+					challenging = back;
+					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
+					// (its first snapshot, on the next tick somewhere safe: they asked for their page)
+					syncDue = true;
+					if (back)
+					{
+						// (taking a name back: someone else claimed it first and hasn't proven it)
+						panel.claiming(false, "Outside.wiki/" + name + " was claimed by someone who hasn't proven it. Gain any experience,"
+							+ " press Update my page, wait a minute, then log out: when the official hiscores show it, the page is yours.");
+						say("you're taking back Outside.wiki/" + name + ": gain any experience, press Update my page, wait a minute, then log out");
+					}
+					else
+					{
+						panel.claiming(false, "your page: Outside.wiki/" + name + " (marked unproven till it's proven yours)");
+						say("your Outside page is made: Outside.wiki/" + name);
+					}
+					return;
+				}
+				if (res.code() == 409)
+				{
+					// (11/19/2026: where its key is, Jace's PC having lost his: on the computer that shows the page, or the outstation)
+					panel.claiming(false, "Outside.wiki/" + name + " is proven or vouched for already. If it's yours, copy its key on a"
+						+ " computer where Outside shows your page (the Page tab's Copy my station key) and paste it in this plugin's"
+						+ " settings (Advanced, Station key).");
+					return;
+				}
+				String why = o != null && o.has("error") ? o.get("error").getAsString() : "the relay said " + res.code();
+				panel.claiming(false, why);
+			}
+			catch (IOException ex)
 			{
 				panel.claiming(false, "the relay's out of reach: try again in a bit");
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
-				{
-					String text = res.body() != null ? res.body().string() : "";
-					JsonObject o = null;
-					try
-					{
-						o = gson.fromJson(text, JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-					}
-					if (res.code() == 200 && o != null && o.has("code") && Attach.parse(o.get("code").getAsString(), gson) != null)
-					{
-						boolean back = o.has("proof") && "challenging".equals(o.get("proof").getAsString());
-						challenging = back;
-						configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
-						// (its first snapshot, on the next tick somewhere safe: they asked for their page)
-						syncDue = true;
-						if (back)
-						{
-							// (taking a name back: someone else claimed it first and hasn't proven it)
-							panel.claiming(false, "Outside.wiki/" + name + " was claimed by someone who hasn't proven it. Gain any experience,"
-								+ " press Update my page, wait a minute, then log out: when the official hiscores show it, the page is yours.");
-							say("you're taking back Outside.wiki/" + name + ": gain any experience, press Update my page, wait a minute, then log out");
-						}
-						else
-						{
-							panel.claiming(false, "your page: Outside.wiki/" + name + " (marked unproven till it's proven yours)");
-							say("your Outside page is made: Outside.wiki/" + name);
-						}
-						return;
-					}
-					if (res.code() == 409)
-					{
-						// (11/19/2026: where its key is, Jace's PC having lost his: on the computer that shows the page, or the outstation)
-						panel.claiming(false, "Outside.wiki/" + name + " is proven or vouched for already. If it's yours, copy its key on a"
-							+ " computer where Outside shows your page (the Page tab's Copy my station key) and paste it in this plugin's"
-							+ " settings (Advanced, Station key).");
-						return;
-					}
-					String why = o != null && o.has("error") ? o.get("error").getAsString() : "the relay said " + res.code();
-					panel.claiming(false, why);
-				}
-				catch (IOException ex)
-				{
-					panel.claiming(false, "the relay's out of reach: try again in a bit");
-				}
 			}
 		});
 	}
@@ -3401,38 +3242,29 @@ public class OutsidePlugin extends Plugin
 			}
 			logAsked.addLast(now);
 		}
-		http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(url), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
 			{
+				// (a refusal is an answer too: its line, shown as it is)
+				String ct = res.header("content-type", "");
+				if (res.body() == null || ct == null || !ct.startsWith("application/json"))
+				{
+					return;
+				}
+				JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+				if (o == null)
+				{
+					return;
+				}
+				synchronized (logHeld)
+				{
+					logHeld.put(url, new Object[]{System.currentTimeMillis(), o});
+				}
+				clientThread.invokeLater(() -> logSay(m, o, ask, channel));
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			catch (IOException | RuntimeException ignored)
 			{
-				try (Response res = r)
-				{
-					// (a refusal is an answer too: its line, shown as it is)
-					String ct = res.header("content-type", "");
-					if (res.body() == null || ct == null || !ct.startsWith("application/json"))
-					{
-						return;
-					}
-					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
-					if (o == null)
-					{
-						return;
-					}
-					synchronized (logHeld)
-					{
-						logHeld.put(url, new Object[]{System.currentTimeMillis(), o});
-					}
-					clientThread.invokeLater(() -> logSay(m, o, ask, channel));
-				}
-				catch (IOException | RuntimeException ignored)
-				{
-				}
 			}
 		});
 	}
@@ -3459,11 +3291,11 @@ public class OutsidePlugin extends Plugin
 		{
 			int icon = chatIcons.reserveChatIcon();
 			logIcons.put(item, icon);
-			net.runelite.client.util.AsyncBufferedImage img = itemManager.getImage(item);
-			chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+			AsyncBufferedImage img = itemManager.getImage(item);
+			chatIcons.updateChatIcon(icon, ImageUtil.resizeImage(img, 18, 16));
 			img.onLoaded(() ->
 			{
-				chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+				chatIcons.updateChatIcon(icon, ImageUtil.resizeImage(img, 18, 16));
 				client.refreshChat();
 			});
 			id = icon;
@@ -3484,42 +3316,32 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		String seen = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "registerSeen");
-		http.newCall(new Request.Builder().url(a.proofUrl() + "?key=" + java.net.URLEncoder.encode(a.getKey(), java.nio.charset.StandardCharsets.UTF_8)
-			+ "&seen=" + (seen != null && seen.matches("\\d{1,12}") ? seen : "0"))
-			.header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.proofUrl() + "?key=" + URLEncoder.encode(a.getKey(), StandardCharsets.UTF_8)
+			+ "&seen=" + (seen != null && seen.matches("\\d{1,12}") ? seen : "0")), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
 			{
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
+				JsonObject o = res.code() == 200 && res.body() != null ? gson.fromJson(res.body().string(), JsonObject.class) : null;
+				String proof = text(o, "proof");
+				proofSaid(proof, text(o, "why"), -1);
+				// (the register's notes not read here yet, 11/17/2026: the side tab's line, and once a login a line in
+				// the chat box)
+				if (o != null && o.has("notes") && o.get("notes").isJsonObject())
 				{
-					JsonObject o = res.code() == 200 && res.body() != null ? gson.fromJson(res.body().string(), JsonObject.class) : null;
-					String proof = o != null && o.has("proof") ? o.get("proof").getAsString() : null;
-					proofSaid(proof, o != null && o.has("why") ? o.get("why").getAsString() : null, -1);
-					// (the register's notes not read here yet, 11/17/2026: the side tab's line, and once a login a line in
-					// the chat box)
-					if (o != null && o.has("notes") && o.get("notes").isJsonObject())
+					JsonObject n = o.getAsJsonObject("notes");
+					int count = n.has("n") ? n.get("n").getAsInt() : 0;
+					notesLast = n.has("last") ? n.get("last").getAsLong() : 0;
+					panel.notes(count);
+					if (count > 0 && !notesSaid)
 					{
-						JsonObject n = o.getAsJsonObject("notes");
-						int count = n.has("n") ? n.get("n").getAsInt() : 0;
-						notesLast = n.has("last") ? n.get("last").getAsLong() : 0;
-						panel.notes(count);
-						if (count > 0 && !notesSaid)
-						{
-							notesSaid = true;
-							say(count == 1 ? "1 new note in your Outside page's register (the side tab's Page tab)"
-								: count + " new notes in your Outside page's register (the side tab's Page tab)");
-						}
+						notesSaid = true;
+						say(count == 1 ? "1 new note in your Outside page's register (the side tab's Page tab)"
+							: count + " new notes in your Outside page's register (the side tab's Page tab)");
 					}
 				}
-				catch (IOException | RuntimeException ignored)
-				{
-				}
+			}
+			catch (IOException | RuntimeException ignored)
+			{
 			}
 		});
 	}
@@ -3532,40 +3354,26 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		String url = a.keepUrl("motions").replaceFirst("\\?key=[^&]*", "?code=");
-		http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(url), ex -> panel.showMotions(null, ""), r ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
+			{
+				String t = body(r);
+				JsonObject o = gson.fromJson(t, JsonObject.class);
+				List<OutsidePanel.Motion> list = new ArrayList<>();
+				if (o != null && o.has("motions"))
+				{
+					for (JsonElement e : o.getAsJsonArray("motions"))
+					{
+						JsonObject m = e.getAsJsonObject();
+						list.add(new OutsidePanel.Motion(m.get("name").getAsString(), m.has("frames") ? m.get("frames").getAsInt() : 0));
+					}
+				}
+				panel.showMotions(list, o != null && o.has("first") && !o.get("first").isJsonNull() ? o.get("first").getAsString() : (list.stream().anyMatch(m -> "idle".equals(m.name)) ? "idle" : ""));
+			}
+			catch (IOException | RuntimeException ex)
 			{
 				panel.showMotions(null, "");
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try
-				{
-					String t = r.body() == null ? "" : r.body().string();
-					JsonObject o = gson.fromJson(t, JsonObject.class);
-					List<OutsidePanel.Motion> list = new ArrayList<>();
-					if (o != null && o.has("motions"))
-					{
-						for (JsonElement e : o.getAsJsonArray("motions"))
-						{
-							JsonObject m = e.getAsJsonObject();
-							list.add(new OutsidePanel.Motion(m.get("name").getAsString(), m.has("frames") ? m.get("frames").getAsInt() : 0));
-						}
-					}
-					panel.showMotions(list, o != null && o.has("first") && !o.get("first").isJsonNull() ? o.get("first").getAsString() : (list.stream().anyMatch(m -> "idle".equals(m.name)) ? "idle" : ""));
-				}
-				catch (IOException | RuntimeException ex)
-				{
-					panel.showMotions(null, "");
-				}
-				finally
-				{
-					r.close();
-				}
 			}
 		});
 	}
@@ -3635,9 +3443,9 @@ public class OutsidePlugin extends Plugin
 	{
 		Snap s = new Snap();
 		s.n = m.getVerticesCount();
-		s.x = java.util.Arrays.copyOf(m.getVerticesX(), s.n);
-		s.y = java.util.Arrays.copyOf(m.getVerticesY(), s.n);
-		s.z = java.util.Arrays.copyOf(m.getVerticesZ(), s.n);
+		s.x = Arrays.copyOf(m.getVerticesX(), s.n);
+		s.y = Arrays.copyOf(m.getVerticesY(), s.n);
+		s.z = Arrays.copyOf(m.getVerticesZ(), s.n);
 		s.json = json ? modelJson(m) : null;
 		return s;
 	}
@@ -3673,9 +3481,9 @@ public class OutsidePlugin extends Plugin
 			Fx f = new Fx();
 			f.n = m.getVerticesCount();
 			f.key = sa.getId() + "." + f.n + "." + m.getFaceCount();
-			f.x = java.util.Arrays.copyOf(m.getVerticesX(), f.n);
-			f.y = java.util.Arrays.copyOf(m.getVerticesY(), f.n);
-			f.z = java.util.Arrays.copyOf(m.getVerticesZ(), f.n);
+			f.x = Arrays.copyOf(m.getVerticesX(), f.n);
+			f.y = Arrays.copyOf(m.getVerticesY(), f.n);
+			f.z = Arrays.copyOf(m.getVerticesZ(), f.n);
 			// (11/19/2026: taken as RuneLite hands it over, already at its height. Raised again by sa.getHeight(), every
 			// effect sat one height too high: a friend's arrow drawn from his bow came out 96 over it, at the top of his
 			// head (Jace: "my friends SalutCFlagg's arrow its flying above his bow, make it look right"), and Ja's
@@ -3704,7 +3512,7 @@ public class OutsidePlugin extends Plugin
 			List<Fx> l = new ArrayList<>(fx);
 			if (pass == 1)
 			{
-				java.util.Collections.reverse(l);
+				Collections.reverse(l);
 			}
 			List<float[]> xs = new ArrayList<>(), zs = new ArrayList<>();
 			int[] counts = new int[l.size()];
@@ -4010,7 +3818,7 @@ public class OutsidePlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onClientTick(net.runelite.api.events.ClientTick e)
+	public void onClientTick(ClientTick e)
 	{
 		if (motionArmed < 0)
 		{
@@ -4114,14 +3922,14 @@ public class OutsidePlugin extends Plugin
 			{
 				return null;
 			}
-			java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			BufferedImage im = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
 			for (int i = 0; i < px.length; i++)
 			{
 				im.setRGB(i % size, i / size, px[i] == 0 ? 0 : 0xff000000 | px[i]);
 			}
-			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-			javax.imageio.ImageIO.write(im, "png", out);
-			return java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			ImageIO.write(im, "png", out);
+			return Base64.getEncoder().encodeToString(out.toByteArray());
 		}
 		catch (RuntimeException | IOException e)
 		{
@@ -4188,7 +3996,7 @@ public class OutsidePlugin extends Plugin
 			ItemContainer c = client.getItemContainer(id);
 			if (c != null)
 			{
-				java.util.Collections.addAll(all, c.getItems());
+				Collections.addAll(all, c.getItems());
 			}
 		}
 		deathCarried = new int[2][all.size()];
@@ -4239,7 +4047,7 @@ public class OutsidePlugin extends Plugin
 			ItemContainer c = client.getItemContainer(id);
 			if (c != null)
 			{
-				java.util.Collections.addAll(now, c.getItems());
+				Collections.addAll(now, c.getItems());
 			}
 		}
 		int[] ids = new int[now.size()];
@@ -4360,61 +4168,53 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		String url = a.keepUrl(what) + (name == null ? "" : "&name=" + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"));
-		Request.Builder b = new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION);
-		b = body == null ? b.delete() : b.post(RequestBody.create(JSON, gson.toJson(body)));
-		http.newCall(b.build()).enqueue(new Callback()
+		String url = a.keepUrl(what) + (name == null ? "" : "&name=" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20"));
+		Request.Builder b = new Request.Builder().url(url);
+		b = body == null ? b.delete() : b.post(json(body));
+		ask(b, ex ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			log.debug("outside: keep {} failed", what, ex);
+			if ("clog".equals(what) && body != null)
 			{
-				log.debug("outside: keep {} failed", what, ex);
-				if ("clog".equals(what) && body != null)
+				clogSent(body, -1);   // (no answer: it goes again)
+			}
+		}, r ->
+		{
+			int code = r.code();
+			String why = "";
+			try
+			{
+				// (the relay's own words for what it refused: {"error": "..."})
+				String t = body(r);
+				JsonObject e = t.startsWith("{") ? gson.fromJson(t, JsonObject.class) : null;
+				why = e != null && e.has("error") ? ": " + e.get("error").getAsString() : "";
+			}
+			catch (IOException | RuntimeException ex)
+			{
+				why = "";
+			}
+			if ("motion".equals(what) || "model".equals(what))
+			{
+				readMotions();
+			}
+			if (body != null && code == 200)
+			{
+				if (!"encounter".equals(what) && !"clog".equals(what))
 				{
-					clogSent(body, -1);   // (no answer: it goes again)
+					sayAbout(what, "model".equals(what) ? "your still is on your page" : "motion".equals(what) ? "the motion \"" + name + "\" is on your page" : "your " + what + " is on your page");
 				}
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			if ("clog".equals(what) && body != null)
 			{
-				int code = r.code();
-				String why = "";
-				try
+				clogSent(body, code);   // (said there; one refused for too many, or by the relay's own trouble, goes again)
+				if (code == 429 || code >= 500)
 				{
-					// (the relay's own words for what it refused: {"error": "..."})
-					String t = r.body() == null ? "" : r.body().string();
-					JsonObject e = t.startsWith("{") ? gson.fromJson(t, JsonObject.class) : null;
-					why = e != null && e.has("error") ? ": " + e.get("error").getAsString() : "";
+					return;
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					why = "";
-				}
-				r.close();
-				if ("motion".equals(what) || "model".equals(what))
-				{
-					readMotions();
-				}
-				if (body != null && code == 200)
-				{
-					if (!"encounter".equals(what) && !"clog".equals(what))
-					{
-						sayAbout(what, "model".equals(what) ? "your still is on your page" : "motion".equals(what) ? "the motion \"" + name + "\" is on your page" : "your " + what + " is on your page");
-					}
-				}
-				if ("clog".equals(what) && body != null)
-				{
-					clogSent(body, code);   // (said there; one refused for too many, or by the relay's own trouble, goes again)
-					if (code == 429 || code >= 500)
-					{
-						return;
-					}
-				}
-				if (body != null && code != 200)
-				{
-					sayAbout(what, "your " + keptWord(what) + " didn't go up (the relay said " + code + why + ")");
-				}
+			}
+			if (body != null && code != 200)
+			{
+				sayAbout(what, "your " + keptWord(what) + " didn't go up (the relay said " + code + why + ")");
 			}
 		});
 	}
@@ -4494,7 +4294,7 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		// (a heal isn't damage: Nex's blood siphon heals her)
-		if (e.getHitsplat().getHitsplatType() == net.runelite.api.HitsplatID.HEAL)
+		if (e.getHitsplat().getHitsplatType() == HitsplatID.HEAL)
 		{
 			return;
 		}
@@ -4621,18 +4421,6 @@ public class OutsidePlugin extends Plugin
 	}
 
 	/**
-	 * Safe for the activity's label (11/10/2026, Jace: "Wilderness bosses should be included since we have the option
-	 * for 'In the Wilderness too'"): wherever the globe's features are, and in the Wilderness too (its PvP-area flag
-	 * with it) when they've said so (OutsideConfig.wilderness), since they've already chosen to transmit there. Never
-	 * on a risky world. Following and the stars stay off in the Wilderness whatever the setting (globeSafe): only the
-	 * label goes, two minutes behind as ever.
-	 */
-	static boolean activitySafe(boolean riskyWorld, boolean wilderness, boolean pvpArea, boolean wildernessToo)
-	{
-		return globeSafe(riskyWorld, wilderness, pvpArea) || (wildernessToo && wilderness && !riskyWorld);
-	}
-
-	/**
 	 * Where the stream holds (what they wear and carry, their vitals: Kit.held), unless "In the Wilderness too" is on:
 	 * a PvP or Deadman world, the Wilderness, a PvP area. Not in Ferox Enclave or a PvP minigame (11/10/2026, Jace:
 	 * "stream should keep going"), whatever the game's flags say there.
@@ -4695,7 +4483,7 @@ public class OutsidePlugin extends Plugin
 		return new Encounters.Host()
 		{
 			@Override
-			public net.runelite.client.util.Filepath folder() throws IOException
+			public Filepath folder() throws IOException
 			{
 				return getPluginDirectory();
 			}
@@ -4752,7 +4540,7 @@ public class OutsidePlugin extends Plugin
 				EncounterShelf sh = shelf;
 				if (sh != null && packed != null)
 				{
-					sh.packed(packed, encounterMost(), e == null ? java.util.Collections.emptySet() : e.busy(), () ->
+					sh.packed(packed, encounterMost(), e == null ? Collections.emptySet() : e.busy(), () ->
 					{
 						listEncounters();
 						// (11/21/2026, round two: its moment built; the sender waits for it)
@@ -4778,7 +4566,7 @@ public class OutsidePlugin extends Plugin
 			}
 
 			@Override
-			public void picture(java.awt.Rectangle bounds, java.util.function.Consumer<byte[]> done)
+			public void picture(Rectangle bounds, Consumer<byte[]> done)
 			{
 				framePicture(bounds, done);
 			}
@@ -4878,18 +4666,18 @@ public class OutsidePlugin extends Plugin
 	 *  Items plugin reads them; coins 1 and 1): {ge, ha}, or null. The client's thread. (11/21/2026, round three) */
 	private long[] itemPrices(int id)
 	{
-		net.runelite.api.ItemComposition def = itemManager.getItemComposition(id);
+		ItemComposition def = itemManager.getItemComposition(id);
 		if (def == null)
 		{
 			return null;
 		}
 		int real = def.getNote() != -1 ? def.getLinkedNoteId() : id;
-		net.runelite.api.ItemComposition base = real != id ? itemManager.getItemComposition(real) : def;
+		ItemComposition base = real != id ? itemManager.getItemComposition(real) : def;
 		if (base == null)
 		{
 			return null;
 		}
-		boolean coins = real == net.runelite.api.gameval.ItemID.COINS;
+		boolean coins = real == ItemID.COINS;
 		return new long[]{coins ? 1 : itemManager.getItemPrice(real), coins ? 1 : base.getHaPrice()};
 	}
 
@@ -4898,7 +4686,7 @@ public class OutsidePlugin extends Plugin
 	 * canvas and written as a PNG off the client's thread: the loot's window as it was drawn (11/21/2026, round three).
 	 * Nothing leaves this computer from here: it goes into the encounter's moment beside its file.
 	 */
-	private void framePicture(java.awt.Rectangle bounds, java.util.function.Consumer<byte[]> done)
+	private void framePicture(Rectangle bounds, Consumer<byte[]> done)
 	{
 		drawManager.requestNextFrameListener(image ->
 		{
@@ -4906,20 +4694,20 @@ public class OutsidePlugin extends Plugin
 			// (the frame at another size than the canvas the box was measured on, stretched mode's: the box scaled to it;
 			// 11/21/2026, round nine)
 			int cw = client.getCanvasWidth(), ch = client.getCanvasHeight();
-			java.awt.Rectangle at = bounds;
+			Rectangle at = bounds;
 			if (cw > 0 && ch > 0 && (w != cw || h != ch))
 			{
 				double sx = (double) w / cw, sy = (double) h / ch;
-				at = new java.awt.Rectangle((int) Math.round(bounds.x * sx), (int) Math.round(bounds.y * sy),
+				at = new Rectangle((int) Math.round(bounds.x * sx), (int) Math.round(bounds.y * sy),
 					(int) Math.round(bounds.width * sx), (int) Math.round(bounds.height * sy));
 			}
-			java.awt.Rectangle b = at.intersection(new java.awt.Rectangle(0, 0, w, h));
+			Rectangle b = at.intersection(new Rectangle(0, 0, w, h));
 			if (b.isEmpty())
 			{
 				return;
 			}
-			java.awt.image.BufferedImage crop = new java.awt.image.BufferedImage(b.width, b.height, java.awt.image.BufferedImage.TYPE_INT_RGB);
-			java.awt.Graphics2D g = crop.createGraphics();
+			BufferedImage crop = new BufferedImage(b.width, b.height, BufferedImage.TYPE_INT_RGB);
+			Graphics2D g = crop.createGraphics();
 			g.drawImage(image, 0, 0, b.width, b.height, b.x, b.y, b.x + b.width, b.y + b.height, null);
 			g.dispose();
 			executor.execute(() ->
@@ -4945,34 +4733,34 @@ public class OutsidePlugin extends Plugin
 	 */
 	private Object[] groundItemLabel(int id, int qty)
 	{
-		net.runelite.api.ItemComposition def = itemManager.getItemComposition(id);
+		ItemComposition def = itemManager.getItemComposition(id);
 		if (def == null)
 		{
 			return null;
 		}
 		int real = def.getNote() != -1 ? def.getLinkedNoteId() : id;
-		net.runelite.api.ItemComposition base = real != id ? itemManager.getItemComposition(real) : def;
+		ItemComposition base = real != id ? itemManager.getItemComposition(real) : def;
 		if (base == null)
 		{
 			return null;
 		}
-		boolean coins = real == net.runelite.api.gameval.ItemID.COINS;
+		boolean coins = real == ItemID.COINS;
 		long ge = coins ? 1 : itemManager.getItemPrice(real), ha = coins ? 1 : base.getHaPrice();
 		long value = Math.max(ge * qty, ha * qty);
 		StringBuilder text = new StringBuilder(base.getName());
 		if (qty > 1)
 		{
-			text.append(" (").append(net.runelite.client.util.QuantityFormatter.quantityToStackSize(qty)).append(")");
+			text.append(" (").append(QuantityFormatter.quantityToStackSize(qty)).append(")");
 		}
-		if (id != net.runelite.api.gameval.ItemID.COINS)
+		if (id != ItemID.COINS)
 		{
 			if (ge * qty > 0)
 			{
-				text.append(" (GE: ").append(net.runelite.client.util.QuantityFormatter.quantityToStackSize(ge * qty)).append(" gp)");
+				text.append(" (GE: ").append(QuantityFormatter.quantityToStackSize(ge * qty)).append(" gp)");
 			}
 			if (ha * qty > 0)
 			{
-				text.append(" (HA: ").append(net.runelite.client.util.QuantityFormatter.quantityToStackSize(ha * qty)).append(" gp)");
+				text.append(" (HA: ").append(QuantityFormatter.quantityToStackSize(ha * qty)).append(" gp)");
 			}
 		}
 		return new Object[]{text.toString(), EncounterScene.tier(value), value};
@@ -5005,87 +4793,69 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		http.newCall(new Request.Builder().url(a.fightsUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.fightsUrl()), ex -> panel.encounterStatus("the relay's out of reach: what's on your page isn't known just now"), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
 			{
-				panel.encounterStatus("the relay's out of reach: what's on your page isn't known just now");
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
+				String body = body(res);
+				JsonObject o = json(body);
+				if (res.code() == 404 && o != null && o.has("error") && o.get("error").getAsString().contains("fights aren't on"))
 				{
-					String body = res.body() == null ? "" : res.body().string();
-					JsonObject o = null;
-					try
+					panel.fightsState(false, false, 0, 0);
+					return;
+				}
+				if (res.code() != 200 || o == null || !o.has("fights") || !o.get("fights").isJsonArray())
+				{
+					panel.encounterStatus("the relay said " + res.code() + (o != null && o.has("error") ? ": " + o.get("error").getAsString() : ""));
+					return;
+				}
+				boolean first = o.has("public_default") && o.get("public_default").getAsBoolean();
+				int most = o.has("kept") && o.get("kept").isJsonPrimitive() ? o.get("kept").getAsInt() : 12;
+				String featured = text(o, "featured");
+				Map<String, boolean[]> fights = new HashMap<>();
+				Map<String, double[]> times = new HashMap<>();
+				Map<String, String> foes = new HashMap<>();
+				// (12/03/2026: what the page keeps by itself, a boss's best and the log slots a fight filled)
+				Map<String, List<String>> slots = new HashMap<>();
+				int kept = 0;
+				for (JsonElement f : o.getAsJsonArray("fights"))
+				{
+					if (f.isJsonObject() && f.getAsJsonObject().has("id"))
 					{
-						o = gson.fromJson(body, JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-						// (an answer that isn't JSON: said by its code below)
-					}
-					if (res.code() == 404 && o != null && o.has("error") && o.get("error").getAsString().contains("fights aren't on"))
-					{
-						panel.fightsState(false, false, 0, 0);
-						return;
-					}
-					if (res.code() != 200 || o == null || !o.has("fights") || !o.get("fights").isJsonArray())
-					{
-						panel.encounterStatus("the relay said " + res.code() + (o != null && o.has("error") ? ": " + o.get("error").getAsString() : ""));
-						return;
-					}
-					boolean first = o.has("public_default") && o.get("public_default").getAsBoolean();
-					int most = o.has("kept") && o.get("kept").isJsonPrimitive() ? o.get("kept").getAsInt() : 12;
-					String featured = o.has("featured") && o.get("featured").isJsonPrimitive() ? o.get("featured").getAsString() : null;
-					Map<String, boolean[]> fights = new HashMap<>();
-					Map<String, double[]> times = new HashMap<>();
-					Map<String, String> foes = new HashMap<>();
-					// (12/03/2026: what the page keeps by itself, a boss's best and the log slots a fight filled)
-					Map<String, List<String>> slots = new HashMap<>();
-					int kept = 0;
-					for (JsonElement f : o.getAsJsonArray("fights"))
-					{
-						if (f.isJsonObject() && f.getAsJsonObject().has("id"))
+						JsonObject fo = f.getAsJsonObject();
+						String id = fo.get("id").getAsString();
+						boolean k = fo.has("kept") && fo.get("kept").getAsBoolean();
+						kept += k ? 1 : 0;
+						boolean best = fo.has("best") && fo.get("best").isJsonPrimitive() && fo.get("best").getAsBoolean();
+						fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured), best});
+						if (fo.has("slots") && fo.get("slots").isJsonArray())
 						{
-							JsonObject fo = f.getAsJsonObject();
-							String id = fo.get("id").getAsString();
-							boolean k = fo.has("kept") && fo.get("kept").getAsBoolean();
-							kept += k ? 1 : 0;
-							boolean best = fo.has("best") && fo.get("best").isJsonPrimitive() && fo.get("best").getAsBoolean();
-							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured), best});
-							if (fo.has("slots") && fo.get("slots").isJsonArray())
+							List<String> filled = new ArrayList<>();
+							for (JsonElement n : fo.getAsJsonArray("slots"))
 							{
-								List<String> filled = new ArrayList<>();
-								for (JsonElement n : fo.getAsJsonArray("slots"))
+								if (n.isJsonPrimitive() && filled.size() < 20)
 								{
-									if (n.isJsonPrimitive() && filled.size() < 20)
-									{
-										filled.add(n.getAsString());
-									}
+									filled.add(n.getAsString());
 								}
-								slots.put(id, filled);
 							}
-							if (fo.has("at") && fo.has("ticks") && fo.get("at").isJsonPrimitive() && fo.get("ticks").isJsonPrimitive())
-							{
-								times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
-							}
-							if (fo.has("foe") && fo.get("foe").isJsonPrimitive())
-							{
-								foes.put(id, fo.get("foe").getAsString());
-							}
+							slots.put(id, filled);
+						}
+						if (fo.has("at") && fo.has("ticks") && fo.get("at").isJsonPrimitive() && fo.get("ticks").isJsonPrimitive())
+						{
+							times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
+						}
+						if (fo.has("foe") && fo.get("foe").isJsonPrimitive())
+						{
+							foes.put(id, fo.get("foe").getAsString());
 						}
 					}
-					panel.fightsState(true, first, kept, most);
-					shelf.reconcile(a.getChannel(), fights, times, foes, slots, OutsidePlugin.this::listEncounters);
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					panel.encounterStatus("the relay's answer couldn't be read");
-				}
+				panel.fightsState(true, first, kept, most);
+				shelf.reconcile(a.getChannel(), fights, times, foes, slots, OutsidePlugin.this::listEncounters);
+			}
+			catch (IOException | RuntimeException ex)
+			{
+				panel.encounterStatus("the relay's answer couldn't be read");
 			}
 		});
 	}
@@ -5108,7 +4878,7 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		boolean asking = "POST".equals(method) && extra == null;
-		Request.Builder rb = new Request.Builder().url(a.linkUrl(other, extra)).header("User-Agent", "outside-plugin/" + VERSION);
+		Request.Builder rb = new Request.Builder().url(a.linkUrl(other, extra));
 		if ("POST".equals(method))
 		{
 			rb.post(RequestBody.create(JSON, "{}"));
@@ -5117,73 +4887,55 @@ public class OutsidePlugin extends Plugin
 		{
 			rb.delete();
 		}
-		http.newCall(rb.build()).enqueue(new Callback()
+		ask(rb, ex -> panel.links(null, null, 0, null, "the relay's out of reach: try again in a bit"), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
 			{
-				panel.links(null, null, 0, null, "the relay's out of reach: try again in a bit");
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
+				JsonObject o = json(body(res));
+				String error = text(o, "error");
+				if (res.code() == 200 && o != null && asking && o.has("code"))
 				{
-					JsonObject o = null;
+					String code = o.get("code").getAsString();
+					String shown = code.substring(0, 4) + " " + code.substring(4);
+					boolean copied = false;
 					try
 					{
-						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+						Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(code), null);
+						copied = true;
 					}
-					catch (RuntimeException ignored)
+					catch (IllegalStateException | HeadlessException ex)
 					{
-						// (said by its code)
+						// (shown all the same)
 					}
-					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
-					if (res.code() == 200 && o != null && asking && o.has("code"))
+					panel.links(null, null, 0, "code " + shown + (copied ? " (copied)" : "") + ": type it in your alt's side tab, under Link to my main, within 10 minutes", null);
+					return;
+				}
+				if (res.code() == 200 && o != null && o.has("links") && o.get("links").isJsonObject())
+				{
+					JsonObject l = o.getAsJsonObject("links");
+					OutsidePanel.LinkRow main = l.has("main") && l.get("main").isJsonObject() ? linkRow(l.getAsJsonObject("main")) : null;
+					List<OutsidePanel.LinkRow> alts = new ArrayList<>();
+					if (l.has("alts") && l.get("alts").isJsonArray())
 					{
-						String code = o.get("code").getAsString();
-						String shown = code.substring(0, 4) + " " + code.substring(4);
-						boolean copied = false;
-						try
+						for (JsonElement e : l.getAsJsonArray("alts"))
 						{
-							java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(code), null);
-							copied = true;
-						}
-						catch (IllegalStateException | java.awt.HeadlessException ex)
-						{
-							// (shown all the same)
-						}
-						panel.links(null, null, 0, "code " + shown + (copied ? " (copied)" : "") + ": type it in your alt's side tab, under Link to my main, within 10 minutes", null);
-						return;
-					}
-					if (res.code() == 200 && o != null && o.has("links") && o.get("links").isJsonObject())
-					{
-						JsonObject l = o.getAsJsonObject("links");
-						OutsidePanel.LinkRow main = l.has("main") && l.get("main").isJsonObject() ? linkRow(l.getAsJsonObject("main")) : null;
-						List<OutsidePanel.LinkRow> alts = new ArrayList<>();
-						if (l.has("alts") && l.get("alts").isJsonArray())
-						{
-							for (JsonElement e : l.getAsJsonArray("alts"))
+							if (e.isJsonObject())
 							{
-								if (e.isJsonObject())
-								{
-									alts.add(linkRow(e.getAsJsonObject()));
-								}
+								alts.add(linkRow(e.getAsJsonObject()));
 							}
 						}
-						int most = l.has("most") && l.get("most").isJsonPrimitive() ? l.get("most").getAsInt() : 10;
-						panel.links(main, alts, most, null, extra != null && extra.startsWith("&code=") ? "linked: your main chooses whether the pages show it"
-							: "DELETE".equals(method) ? "unlinked" : null);
-						return;
 					}
-					panel.links(null, null, 0, null, res.code() == 403 ? "the relay didn't take your page's key"
-						: error != null ? error : "the relay said " + res.code());
+					int most = l.has("most") && l.get("most").isJsonPrimitive() ? l.get("most").getAsInt() : 10;
+					panel.links(main, alts, most, null, extra != null && extra.startsWith("&code=") ? "linked: your main chooses whether the pages show it"
+						: "DELETE".equals(method) ? "unlinked" : null);
+					return;
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					panel.links(null, null, 0, null, "the relay's answer couldn't be read");
-				}
+				panel.links(null, null, 0, null, res.code() == 403 ? "the relay didn't take your page's key"
+					: error != null ? error : "the relay said " + res.code());
+			}
+			catch (IOException | RuntimeException ex)
+			{
+				panel.links(null, null, 0, null, "the relay's answer couldn't be read");
 			}
 		});
 	}
@@ -5197,19 +4949,6 @@ public class OutsidePlugin extends Plugin
 		return k;
 	}
 
-	/** (update 11) the next discordCall's address: "test" or "reveal" of webhook {@link #discordAt}, else null */
-	private String discordWhat;
-	private int discordAt;
-
-	/** (update 11, several webhooks) a discordCall about webhook {@code i}: "test" sends it a test, "reveal" reads the
-	 *  setting with its whole address; null reads or changes the list. On the Swing thread, as every press is. */
-	private void discordOne(String what, int i, JsonObject body)
-	{
-		discordWhat = what == null ? "list" : what;
-		discordAt = i;
-		discordCall("test".equals(what), body);
-	}
-
 	/** The relay's "hooks" (relay/src/discord.ts) as the side tab shows them. */
 	static List<OutsidePanel.Hook> hooksOf(JsonArray a)
 	{
@@ -5221,16 +4960,16 @@ public class OutsidePlugin extends Plugin
 				continue;
 			}
 			JsonObject o = e.getAsJsonObject();
-			java.util.function.Predicate<String> on = k -> o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
+			Predicate<String> on = k -> o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
 			OutsidePanel.Hook h = new OutsidePanel.Hook();
-			h.shortUrl = o.has("short") && o.get("short").isJsonPrimitive() ? o.get("short").getAsString() : "";
-			h.url = o.has("url") && o.get("url").isJsonPrimitive() ? o.get("url").getAsString() : null;
+			h.shortUrl = text(o, "short");
+			h.url = text(o, "url");
 			h.all = on.test("all");
 			h.best = on.test("best");
 			h.slots = on.test("slots");
 			h.kept = on.test("kept");
 			h.glimpses = !o.has("glimpses") || on.test("glimpses");
-			h.broken = o.has("broken") && o.get("broken").isJsonPrimitive() ? o.get("broken").getAsString() : null;
+			h.broken = text(o, "broken");
 			list.add(h);
 		}
 		return list;
@@ -5239,10 +4978,11 @@ public class OutsidePlugin extends Plugin
 	/**
 	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
 	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
-	 * null: GET), changed (POST {url?, all, best, slots, kept}) or tested ({@code test}: POST &test=1). Each only on the
+	 * null: GET), changed (POST {hooks}), tested ({@code what} "test": POST &test=1) or read with webhook {@code i}'s
+	 * whole address ("reveal"). Each only on the
 	 * player's press in the Encounters tab; the webhook is sent once, to the relay, and never kept in RuneLite's settings.
 	 */
-	private void discordCall(boolean test, JsonObject body)
+	private void discordCall(String what, int i, JsonObject body)
 	{
 		Attach a = key();
 		if (panel == null)
@@ -5251,75 +4991,41 @@ public class OutsidePlugin extends Plugin
 		}
 		if (a == null)
 		{
-			panel.discordState(null, false, false, false, false, false, null, 0, "make your Outside page first");
+			panel.discordSay("make your Outside page first");
 			return;
 		}
-		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
-		String what = discordWhat;
-		discordWhat = null;
-		if (what != null)
-		{
-			rb.url(a.discordUrl(what, discordAt));
-		}
+		Request.Builder rb = new Request.Builder().url(a.discordUrl(what, i));
 		if (body != null)
 		{
 			rb.post(RequestBody.create(JSON, body.toString()));
 		}
-		http.newCall(rb.build()).enqueue(new Callback()
+		ask(rb, ex -> panel.discordSay("the relay's out of reach: try again in a bit"), res ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			try
 			{
-				panel.discordState(null, false, false, false, false, false, null, 0, "the relay's out of reach: try again in a bit");
+				JsonObject o = json(body(res));
+				String error = text(o, "error");
+				if ("test".equals(what))
+				{
+					panel.discordSay(res.code() == 200 ? "sent: look in your Discord channel"
+						: "the test didn't go: " + (error != null ? error : "the relay said " + res.code()));
+					return;
+				}
+				if (res.code() == 200 && o != null && o.has("discord"))
+				{
+					JsonObject d = o.getAsJsonObject("discord");
+					int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+					panel.discordHooks(hooksOf(d.getAsJsonArray("hooks")), posted,
+						body != null && what == null ? "saved: send a test to see it" : null);
+					return;
+				}
+				panel.discordSay(res.code() == 403 ? "the relay didn't take your page's key"
+						: res.code() == 404 && error != null && error.contains("fights aren't on") ? "Outside.wiki isn't taking encounters yet"
+						: error != null ? error : "the relay said " + res.code());
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			catch (IOException | RuntimeException ex)
 			{
-				try (Response res = r)
-				{
-					JsonObject o = null;
-					try
-					{
-						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-						// (said by its code)
-					}
-					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
-					if (test)
-					{
-						panel.discordState(null, false, false, false, false, false, null, 0, res.code() == 200 ? "sent: look in your Discord channel"
-							: "the test didn't go: " + (error != null ? error : "the relay said " + res.code()));
-						return;
-					}
-					if (res.code() == 200 && o != null && o.has("discord") && o.get("discord").isJsonObject())
-					{
-						JsonObject d = o.getAsJsonObject("discord");
-						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
-						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
-						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
-						if (d.has("hooks") && d.get("hooks").isJsonArray())
-						{
-							panel.discordHooks(hooksOf(d.getAsJsonArray("hooks")), posted, body == null || body.has("hooks") && "reveal".equals(what) ? null
-								: body.has("hooks") ? "saved: send a test to see it" : null);
-							return;
-						}
-						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
-							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
-								: body.has("url") ? "saved: send a test to see it" : null);
-						return;
-					}
-					panel.discordState(null, false, false, false, false, false, null, 0,
-						res.code() == 403 ? "the relay didn't take your page's key"
-							: res.code() == 404 && error != null && error.contains("fights aren't on") ? "Outside.wiki isn't taking encounters yet"
-							: error != null ? error : "the relay said " + res.code());
-				}
-				catch (IOException | RuntimeException ex)
-				{
-					panel.discordState(null, false, false, false, false, false, null, 0, "the relay's answer couldn't be read");
-				}
+				panel.discordSay("the relay's answer couldn't be read");
 			}
 		});
 	}
@@ -5399,49 +5105,42 @@ public class OutsidePlugin extends Plugin
 	/** One sent before with no answer seen: the page's list read, and if it's there it's taken as sent (never twice). */
 	private void findOnPage(Attach a, EncounterShelf.Due due, Runnable notThere)
 	{
-		http.newCall(new Request.Builder().url(a.fightsUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.fightsUrl()), ex ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			// (still out of reach: as unsure as before, and later)
+			shelf.sent(due.file, EncounterQueue.lost(System.currentTimeMillis(), 1), null, null, null, OutsidePlugin.this::sendDone);
+		}, res ->
+		{
+			try
 			{
-				// (still out of reach: as unsure as before, and later)
-				shelf.sent(due.file, EncounterQueue.lost(System.currentTimeMillis(), 1), null, null, null, OutsidePlugin.this::sendDone);
-			}
-
-			@Override
-			public void onResponse(Call call, Response r)
-			{
-				try (Response res = r)
+				JsonObject o = gson.fromJson(body(res), JsonObject.class);
+				if (res.code() == 200 && o != null && o.has("fights") && o.get("fights").isJsonArray())
 				{
-					JsonObject o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
-					if (res.code() == 200 && o != null && o.has("fights") && o.get("fights").isJsonArray())
+					for (JsonElement f : o.getAsJsonArray("fights"))
 					{
-						for (JsonElement f : o.getAsJsonArray("fights"))
+						if (!f.isJsonObject())
 						{
-							if (!f.isJsonObject())
-							{
-								continue;
-							}
-							JsonObject fo = f.getAsJsonObject();
-							Map<String, Object> m = new HashMap<>();
-							m.put("at", fo.has("at") ? fo.get("at").getAsDouble() : 0.0);
-							m.put("ticks", fo.has("ticks") ? fo.get("ticks").getAsDouble() : 0.0);
-							if (EncounterQueue.sameFight(m, due.at, due.ticks) && fo.has("id"))
-							{
-								log.debug("outside: {} was on the page already: not sent again", due.file);
-								shelf.sent(due.file, new EncounterQueue.After(EncounterQueue.SENT, 0, null), fo.get("id").getAsString(), a.getChannel(),
-									fo.has("public") && fo.get("public").getAsBoolean(), OutsidePlugin.this::sendDone);
-								return;
-							}
+							continue;
+						}
+						JsonObject fo = f.getAsJsonObject();
+						Map<String, Object> m = new HashMap<>();
+						m.put("at", fo.has("at") ? fo.get("at").getAsDouble() : 0.0);
+						m.put("ticks", fo.has("ticks") ? fo.get("ticks").getAsDouble() : 0.0);
+						if (EncounterQueue.sameFight(m, due.at, due.ticks) && fo.has("id"))
+						{
+							log.debug("outside: {} was on the page already: not sent again", due.file);
+							shelf.sent(due.file, new EncounterQueue.After(EncounterQueue.SENT, 0, null), fo.get("id").getAsString(), a.getChannel(),
+								fo.has("public") && fo.get("public").getAsBoolean(), OutsidePlugin.this::sendDone);
+							return;
 						}
 					}
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					// (an answer that can't be read: sent as if it isn't there; the relay's list is what's known)
-				}
-				notThere.run();
 			}
+			catch (IOException | RuntimeException ex)
+			{
+				// (an answer that can't be read: sent as if it isn't there; the relay's list is what's known)
+			}
+			notThere.run();
 		});
 	}
 
@@ -5521,7 +5220,7 @@ public class OutsidePlugin extends Plugin
 			String address = "outside.wiki/" + a.getChannel();
 			// (turning, as a profile's tile turns; the still picture if the turn comes out too big)
 			// (the new log slots named on the ground and kept in view; a log slot glimpse's item is its foe)
-			java.util.Set<String> marks = new java.util.HashSet<>(p.summary.slots);
+			Set<String> marks = new HashSet<>(p.summary.slots);
 			if ("slot".equals(p.summary.glimpse) && p.summary.foe instanceof String)
 			{
 				marks.add((String) p.summary.foe);
@@ -5560,79 +5259,64 @@ public class OutsidePlugin extends Plugin
 			boolean gif = card.length > 3 && card[0] == 'G' && card[1] == 'I' && card[2] == 'F';
 			mb.addFormDataPart("card", gif ? "card.gif" : "card.png", RequestBody.create(gif ? GIF : PNG, card));
 		}
-		http.newCall(new Request.Builder().url(a.fightsUrl()).header("User-Agent", "outside-plugin/" + VERSION).post(mb.build()).build()).enqueue(new Callback()
+		ask(new Request.Builder().url(a.fightsUrl()).post(mb.build()), ex ->
 		{
-			@Override
-			public void onFailure(Call call, IOException ex)
+			panel.putting(file, false);
+			EncounterQueue.After after = EncounterQueue.lost(System.currentTimeMillis(), tries);
+			if (!auto)
 			{
+				panel.encounterStatus("the relay's out of reach: it goes up by itself once it can");
+			}
+			shelf.sent(file, after, null, null, null, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
+		}, res ->
+		{
+			try
+			{
+				String text = body(res);
+				JsonObject o = json(text);
+				String error = text(o, "error");
+				EncounterQueue.After after = EncounterQueue.answered(res.code(), res.header("Retry-After"), error, System.currentTimeMillis(), tries);
 				panel.putting(file, false);
-				EncounterQueue.After after = EncounterQueue.lost(System.currentTimeMillis(), tries);
+				if (res.code() == 201 && o != null && o.has("fight") && o.get("fight").isJsonObject())
+				{
+					JsonObject f = o.getAsJsonObject("fight");
+					String id = f.get("id").getAsString();
+					boolean pub = f.has("public") && f.get("public").getAsBoolean();
+					shelf.sent(file, after, id, a.getChannel(), pub, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
+					if (!auto)
+					{
+						panel.encounterStatus(p.summary.who() + " is on your page" + (pub ? "" : ", kept to yourself"));
+					}
+					return;
+				}
+				if (res.code() == 404 && error != null && error.contains("fights aren't on"))
+				{
+					panel.fightsState(false, false, 0, 0);
+				}
 				if (!auto)
 				{
-					panel.encounterStatus("the relay's out of reach: it goes up by itself once it can");
+					panel.encounterStatus(res.code() == 403 ? "the relay didn't take your page's key: nothing went"
+						: res.code() == 429 ? "nothing went: " + after.why : "nothing went: " + (error != null ? error : "the relay said " + res.code()));
 				}
-				shelf.sent(file, after, null, null, null, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
+				// (Put on my page's own failure leaves a queued one as it was; the sender's, as the answer says)
+				if (auto || EncounterQueue.SENT.equals(after.state))
+				{
+					shelf.sent(file, after, null, null, null, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
+				}
+				else
+				{
+					listEncounters();
+				}
 			}
-
-			@Override
-			public void onResponse(Call call, Response r)
+			catch (IOException | RuntimeException ex)
 			{
-				try (Response res = r)
+				panel.putting(file, false);
+				if (!auto)
 				{
-					String text = res.body() == null ? "" : res.body().string();
-					JsonObject o = null;
-					try
-					{
-						o = gson.fromJson(text, JsonObject.class);
-					}
-					catch (RuntimeException ignored)
-					{
-						// (said by its code below)
-					}
-					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
-					EncounterQueue.After after = EncounterQueue.answered(res.code(), res.header("Retry-After"), error, System.currentTimeMillis(), tries);
-					panel.putting(file, false);
-					if (res.code() == 201 && o != null && o.has("fight") && o.get("fight").isJsonObject())
-					{
-						JsonObject f = o.getAsJsonObject("fight");
-						String id = f.get("id").getAsString();
-						boolean pub = f.has("public") && f.get("public").getAsBoolean();
-						shelf.sent(file, after, id, a.getChannel(), pub, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
-						if (!auto)
-						{
-							panel.encounterStatus(p.summary.who() + " is on your page" + (pub ? "" : ", kept to yourself"));
-						}
-						return;
-					}
-					if (res.code() == 404 && error != null && error.contains("fights aren't on"))
-					{
-						panel.fightsState(false, false, 0, 0);
-					}
-					if (!auto)
-					{
-						panel.encounterStatus(res.code() == 403 ? "the relay didn't take your page's key: nothing went"
-							: res.code() == 429 ? "nothing went: " + after.why : "nothing went: " + (error != null ? error : "the relay said " + res.code()));
-					}
-					// (Put on my page's own failure leaves a queued one as it was; the sender's, as the answer says)
-					if (auto || EncounterQueue.SENT.equals(after.state))
-					{
-						shelf.sent(file, after, null, null, null, auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
-					}
-					else
-					{
-						listEncounters();
-					}
+					panel.encounterStatus("the relay's answer couldn't be read");
 				}
-				catch (IOException | RuntimeException ex)
-				{
-					panel.putting(file, false);
-					if (!auto)
-					{
-						panel.encounterStatus("the relay's answer couldn't be read");
-					}
-					shelf.sent(file, EncounterQueue.lost(System.currentTimeMillis(), tries), null, null, null,
-						auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
-				}
+				shelf.sent(file, EncounterQueue.lost(System.currentTimeMillis(), tries), null, null, null,
+					auto ? OutsidePlugin.this::sendDone : OutsidePlugin.this::listEncounters);
 			}
 		});
 	}
@@ -5648,63 +5332,48 @@ public class OutsidePlugin extends Plugin
 		}
 		shelf.entryOf(file, e ->
 		{
-			String id = e != null && e.has("fight") ? e.get("fight").getAsString() : null;
-			String channel = e != null && e.has("channel") ? e.get("channel").getAsString() : null;
+			String id = text(e, "fight");
+			String channel = text(e, "channel");
 			if (id == null || !a.getChannel().equals(channel))
 			{
 				panel.encounterStatus("that one isn't on this character's page");
 				listEncounters();
 				return;
 			}
-			http.newCall(new Request.Builder().url(a.fightUrl(id, what)).header("User-Agent", "outside-plugin/" + VERSION)
-				.post(RequestBody.create(JSON, "{}")).build()).enqueue(new Callback()
+			ask(new Request.Builder().url(a.fightUrl(id, what))
+				.post(RequestBody.create(JSON, "{}")), ex ->
 			{
-				@Override
-				public void onFailure(Call call, IOException ex)
+				panel.encounterStatus("the relay's out of reach: try again in a bit");
+				listEncounters();
+			}, res ->
+			{
+				try
 				{
-					panel.encounterStatus("the relay's out of reach: try again in a bit");
+					JsonObject o = json(body(res));
+					if (res.code() == 200 && o != null)
+					{
+						Boolean kept = o.has("kept") ? o.get("kept").getAsBoolean() : null;
+						Boolean featured = o.has("featured") ? o.get("featured").getAsBoolean() : null;
+						shelf.marks(file, kept, featured, () ->
+						{
+							listEncounters();
+							readFights();
+						});
+						panel.encounterStatus(done);
+						return;
+					}
+					if (res.code() == 404)
+					{
+						shelf.onPage(file, null, null, null, OutsidePlugin.this::listEncounters);
+						panel.encounterStatus("that one isn't on your page any more");
+						return;
+					}
+					panel.encounterStatus(o != null && o.has("error") ? o.get("error").getAsString() : "the relay said " + res.code());
 					listEncounters();
 				}
-
-				@Override
-				public void onResponse(Call call, Response r)
+				catch (IOException ex)
 				{
-					try (Response res = r)
-					{
-						JsonObject o = null;
-						try
-						{
-							o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
-						}
-						catch (RuntimeException ignored)
-						{
-							// (said by its code)
-						}
-						if (res.code() == 200 && o != null)
-						{
-							Boolean kept = o.has("kept") ? o.get("kept").getAsBoolean() : null;
-							Boolean featured = o.has("featured") ? o.get("featured").getAsBoolean() : null;
-							shelf.marks(file, kept, featured, () ->
-							{
-								listEncounters();
-								readFights();
-							});
-							panel.encounterStatus(done);
-							return;
-						}
-						if (res.code() == 404)
-						{
-							shelf.onPage(file, null, null, null, OutsidePlugin.this::listEncounters);
-							panel.encounterStatus("that one isn't on your page any more");
-							return;
-						}
-						panel.encounterStatus(o != null && o.has("error") ? o.get("error").getAsString() : "the relay said " + res.code());
-						listEncounters();
-					}
-					catch (IOException ex)
-					{
-						panel.encounterStatus("the relay's answer couldn't be read");
-					}
+					panel.encounterStatus("the relay's answer couldn't be read");
 				}
 			});
 		});
@@ -5721,39 +5390,29 @@ public class OutsidePlugin extends Plugin
 		}
 		shelf.entryOf(file, e ->
 		{
-			String id = e != null && e.has("fight") ? e.get("fight").getAsString() : null;
+			String id = text(e, "fight");
 			if (id == null)
 			{
 				return;
 			}
-			http.newCall(new Request.Builder().url(a.fightUrl(id, (String) null)).header("User-Agent", "outside-plugin/" + VERSION)
-				.delete().build()).enqueue(new Callback()
+			ask(new Request.Builder().url(a.fightUrl(id, (String) null))
+				.delete(), ex ->
 			{
-				@Override
-				public void onFailure(Call call, IOException ex)
+				panel.encounterStatus("the relay's out of reach: it's still up; try again in a bit");
+			}, res ->
+			{
+				if (res.code() == 204 || res.code() == 404)
 				{
-					panel.encounterStatus("the relay's out of reach: it's still up; try again in a bit");
-				}
-
-				@Override
-				public void onResponse(Call call, Response r)
-				{
-					try (Response res = r)
+					shelf.onPage(file, null, null, null, () ->
 					{
-						if (res.code() == 204 || res.code() == 404)
-						{
-							shelf.onPage(file, null, null, null, () ->
-							{
-								shelf.sent(file, new EncounterQueue.After(EncounterQueue.SENT, 0, "taken down from your page"), null, null, null,
-									OutsidePlugin.this::listEncounters);
-								readFights();
-							});
-							panel.encounterStatus("taken down from your page; it's still on this computer");
-							return;
-						}
-						panel.encounterStatus("the relay said " + res.code() + ": it's still up");
-					}
+						shelf.sent(file, new EncounterQueue.After(EncounterQueue.SENT, 0, "taken down from your page"), null, null, null,
+							OutsidePlugin.this::listEncounters);
+						readFights();
+					});
+					panel.encounterStatus("taken down from your page; it's still on this computer");
+					return;
 				}
+				panel.encounterStatus("the relay said " + res.code() + ": it's still up");
 			});
 		});
 	}
@@ -5769,45 +5428,35 @@ public class OutsidePlugin extends Plugin
 		}
 		shelf.entryOf(file, e ->
 		{
-			String id = e != null && e.has("fight") ? e.get("fight").getAsString() : null;
-			String channel = e != null && e.has("channel") ? e.get("channel").getAsString() : null;
+			String id = text(e, "fight");
+			String channel = text(e, "channel");
 			if (id == null || a == null || !a.getChannel().equals(channel))
 			{
 				shelf.onPage(file, null, null, shown, OutsidePlugin.this::listEncounters);
 				return;
 			}
-			http.newCall(new Request.Builder().url(a.fightUrl(id, shown)).header("User-Agent", "outside-plugin/" + VERSION)
-				.post(RequestBody.create(JSON, "{}")).build()).enqueue(new Callback()
+			ask(new Request.Builder().url(a.fightUrl(id, shown))
+				.post(RequestBody.create(JSON, "{}")), ex ->
 			{
-				@Override
-				public void onFailure(Call call, IOException ex)
+				panel.encounterStatus("the relay's out of reach: try again in a bit");
+				listEncounters();
+			}, res ->
+			{
+				if (res.code() == 404)
 				{
-					panel.encounterStatus("the relay's out of reach: try again in a bit");
+					// (taken down on the page, or gone with its days: no longer on it)
+					shelf.onPage(file, null, null, shown, OutsidePlugin.this::listEncounters);
+					panel.encounterStatus("that one isn't on your page any more");
+					return;
+				}
+				if (res.code() != 200)
+				{
+					panel.encounterStatus("the relay said " + res.code());
 					listEncounters();
+					return;
 				}
-
-				@Override
-				public void onResponse(Call call, Response r)
-				{
-					try (Response res = r)
-					{
-						if (res.code() == 404)
-						{
-							// (taken down on the page, or gone with its days: no longer on it)
-							shelf.onPage(file, null, null, shown, OutsidePlugin.this::listEncounters);
-							panel.encounterStatus("that one isn't on your page any more");
-							return;
-						}
-						if (res.code() != 200)
-						{
-							panel.encounterStatus("the relay said " + res.code());
-							listEncounters();
-							return;
-						}
-						shelf.onPage(file, channel, id, shown, OutsidePlugin.this::listEncounters);
-						panel.encounterStatus(shown ? "shown to anyone now" : "kept to yourself now");
-					}
-				}
+				shelf.onPage(file, channel, id, shown, OutsidePlugin.this::listEncounters);
+				panel.encounterStatus(shown ? "shown to anyone now" : "kept to yourself now");
 			});
 		});
 	}
@@ -5823,7 +5472,7 @@ public class OutsidePlugin extends Plugin
 		}
 		shelf.entryOf(file, e ->
 		{
-			String id = e != null && e.has("fight") ? e.get("fight").getAsString() : null;
+			String id = text(e, "fight");
 			boolean shown = e != null && e.has("shown") && e.get("shown").getAsBoolean();
 			if (id == null)
 			{
@@ -5842,32 +5491,19 @@ public class OutsidePlugin extends Plugin
 			String page = trip ? one + (one.contains("?") ? "&" : "?") + "trip=1" : one;
 			if (shown)
 			{
-				net.runelite.client.util.LinkBrowser.browse(page);
+				LinkBrowser.browse(page);
 				return;
 			}
-			String token = Tend.token(new java.security.SecureRandom());
-			http.newCall(new Request.Builder().url(a.tendUrl()).header("User-Agent", "outside-plugin/" + VERSION)
-				.post(RequestBody.create(JSON, Tend.body(token, gson))).build()).enqueue(new Callback()
+			String token = Tend.token(new SecureRandom());
+			ask(new Request.Builder().url(a.tendUrl())
+				.post(RequestBody.create(JSON, Tend.body(token, gson))), ex -> panel.encounterStatus("the relay's out of reach: try again in a moment"), res ->
 			{
-				@Override
-				public void onFailure(Call call, IOException ex)
+				if (res.code() != 200)
 				{
-					panel.encounterStatus("the relay's out of reach: try again in a moment");
+					panel.encounterStatus("the relay said no (" + res.code() + ")");
+					return;
 				}
-
-				@Override
-				public void onResponse(Call call, Response r)
-				{
-					try (Response res = r)
-					{
-						if (res.code() != 200)
-						{
-							panel.encounterStatus("the relay said no (" + res.code() + ")");
-							return;
-						}
-					}
-					net.runelite.client.util.LinkBrowser.browse(page + "#tend=" + token);
-				}
+				LinkBrowser.browse(page + "#tend=" + token);
 			});
 		});
 	}

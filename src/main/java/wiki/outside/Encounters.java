@@ -30,103 +30,35 @@
  */
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
+import com.google.gson.*;
+import java.awt.Rectangle;
+import java.awt.image.*;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Future;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import net.runelite.api.Actor;
-import net.runelite.api.Animation;
-import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
-import net.runelite.api.CollisionData;
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.FriendsChatManager;
-import net.runelite.api.FriendsChatMember;
-import net.runelite.api.GameObject;
-import net.runelite.api.GameState;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.Item;
-import net.runelite.api.ItemComposition;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.NPC;
-import net.runelite.api.Player;
-import net.runelite.api.PlayerComposition;
-import net.runelite.api.Prayer;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.Skill;
-import net.runelite.api.Tile;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
-import net.runelite.api.WorldType;
-import net.runelite.api.WorldView;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.AnimationChanged;
-import net.runelite.api.events.AreaSoundEffectPlayed;
-import net.runelite.api.events.ChatMessage;
-import net.runelite.api.events.ClientTick;
-import net.runelite.api.events.DecorativeObjectDespawned;
-import net.runelite.api.events.DecorativeObjectSpawned;
-import net.runelite.api.events.GameObjectDespawned;
-import net.runelite.api.events.GameObjectSpawned;
-import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
-import net.runelite.api.events.GraphicChanged;
-import net.runelite.api.events.GraphicsObjectCreated;
-import net.runelite.api.events.GroundObjectDespawned;
-import net.runelite.api.events.GroundObjectSpawned;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.InteractingChanged;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.ItemDespawned;
-import net.runelite.api.events.ItemSpawned;
-import net.runelite.api.events.NpcChanged;
-import net.runelite.api.events.NpcDespawned;
-import net.runelite.api.events.NpcSpawned;
-import net.runelite.api.events.OverheadTextChanged;
-import net.runelite.api.events.PlayerChanged;
-import net.runelite.api.events.PlayerDespawned;
-import net.runelite.api.events.PlayerSpawned;
-import net.runelite.api.events.ProjectileMoved;
-import net.runelite.api.events.SoundEffectPlayed;
-import net.runelite.api.events.StatChanged;
-import net.runelite.api.events.VarClientIntChanged;
-import net.runelite.api.events.VarbitChanged;
-import net.runelite.api.events.WallObjectDespawned;
-import net.runelite.api.events.WallObjectSpawned;
-import net.runelite.api.events.WidgetClosed;
-import net.runelite.api.events.WidgetLoaded;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+import java.util.regex.*;
+import javax.imageio.ImageIO;
+import net.runelite.api.*;
+import net.runelite.api.coords.*;
+import net.runelite.api.events.*;
+import net.runelite.api.gameval.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.NpcID;
+import net.runelite.api.gameval.ObjectID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.*;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.util.Filepath;
-import net.runelite.client.util.Text;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.runelite.client.events.ClientShutdown;
+import net.runelite.client.util.*;
+import org.slf4j.*;
 
 /**
  * Outside's encounter recorder (11/21/2026; ghillie's claude/outstation.md, "Encounters on Outside: the night's design"):
@@ -225,7 +157,7 @@ final class Encounters
 	 *  list misses, a map loading), a raid gets longer */
 	static final int LEFT_BOSS = 2, LEFT_RAID = 50;
 	/** Discord's bosses that are skilling: no recording starts by itself there */
-	static final Set<String> SKILLING = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList("Wintertodt", "Tempoross")));
+	static final Set<String> SKILLING = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("Wintertodt", "Tempoross")));
 	/** how far round the player objects' animations are watched, in tiles */
 	static final int OBJ_RADIUS = 32;
 
@@ -291,7 +223,7 @@ final class Encounters
 	 *  window is taken only there) */
 	static final int TOB_CHEST_REGION = 12867, TOB_LOBBY = 14642;
 	/** a menu option that opens or loots something (a chest, a corpse): where the loot came from is what was clicked */
-	static final Set<String> LOOT_OPTIONS = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList(
+	static final Set<String> LOOT_OPTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
 		"Open", "Search", "Loot", "Harvest", "Claim", "Take", "Take-loot", "Collect", "Grab", "Plunder",
 		// (round four: the Royal Titans' third choice, their desiccated pages into the inventory, the wiki's "Take pages")
 		"Take pages",
@@ -299,16 +231,16 @@ final class Encounters
 		"Open-stomach", "Take-eggs")));
 	/** a corpse's option that gives up its loot for a better chance at the pet (round four, 11/21/2026; the wiki):
 	 *  Araxxor's "Destroy" (a prompt after), the Royal Titans' "Sacrifice" */
-	static final Set<String> FORFEIT_OPTIONS = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList("Destroy", "Sacrifice")));
+	static final Set<String> FORFEIT_OPTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("Destroy", "Sacrifice")));
 
 	// ---- round four (11/21/2026; ghillie's claude/outstation.md, "Encounters, round four"): Doom of Mokhaiotl's delve
 	// whole, Araxxor's corpse harvested or destroyed, and a pet as the moment.
 
 	/** Doom of Mokhaiotl as each of its forms (RuneLite's NpcID.DOM_BOSS, _SHIELDED, _BURROWED): no area of RuneLite's
 	 *  names its arena, so one of them appearing starts a delve's recording */
-	static final Set<Integer> DOOM_IDS = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList(
-		net.runelite.api.gameval.NpcID.DOM_BOSS, net.runelite.api.gameval.NpcID.DOM_BOSS_SHIELDED,
-		net.runelite.api.gameval.NpcID.DOM_BOSS_BURROWED)));
+	static final Set<Integer> DOOM_IDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+		NpcID.DOM_BOSS, NpcID.DOM_BOSS_SHIELDED,
+		NpcID.DOM_BOSS_BURROWED)));
 	static final String DOOM = "Doom of Mokhaiotl";
 	/** a delve: ticks out of the delve's instance before it counts as left (unclaimed: a teleport out; claimed: 2) */
 	static final int DELVE_OUT = 50, DELVE_LEFT = 2;
@@ -374,13 +306,13 @@ final class Encounters
 		if (m.matches())
 		{
 			int n = count(m.group(1));
-			String tier = m.group(2).toLowerCase(java.util.Locale.ROOT);
+			String tier = m.group(2).toLowerCase(Locale.ROOT);
 			return n < 0 ? null : new Object[]{GLIMPSE_CLUE, tier + " clue " + n, n};
 		}
 		m = DIARY_LINE.matcher(text);
 		if (m.matches())
 		{
-			return new Object[]{GLIMPSE_DIARY, m.group(1).toLowerCase(java.util.Locale.ROOT) + " " + m.group(2) + " diary", 0};
+			return new Object[]{GLIMPSE_DIARY, m.group(1).toLowerCase(Locale.ROOT) + " " + m.group(2) + " diary", 0};
 		}
 		if (!NOT_A_KILL.matcher(text).matches())
 		{
@@ -429,7 +361,7 @@ final class Encounters
 	static final Pattern CLUE_LINE = Pattern.compile("^You have completed ([\\d,]+) (beginner|easy|medium|hard|elite|master) Treasure Trails?\\.?\\s*$",
 		Pattern.CASE_INSENSITIVE);
 	/** the clue tiers, lowest first (the setting "Clues from" counts from 1, beginner) */
-	static final java.util.List<String> CLUE_TIERS = java.util.Arrays.asList("beginner", "easy", "medium", "hard", "elite", "master");
+	static final List<String> CLUE_TIERS = Arrays.asList("beginner", "easy", "medium", "hard", "elite", "master");
 	/** a diary's tier done ("Congratulations! You have completed all of the elite tasks in the Ardougne area.", Dink's
 	 *  DiaryNotifier; a message box's, and a game message's) */
 	static final Pattern DIARY_LINE = Pattern.compile("^Congratulations! You have completed all of the (.+?) tasks in the (.+?) area\\b.*$");
@@ -440,21 +372,21 @@ final class Encounters
 	static final Map<String, Set<String>> PURPLES;
 	static
 	{
-		Map<String, Set<String>> p = new java.util.LinkedHashMap<>();
-		p.put("Chambers of Xeric", new HashSet<>(java.util.Arrays.asList("Dexterous prayer scroll", "Arcane prayer scroll",
+		Map<String, Set<String>> p = new LinkedHashMap<>();
+		p.put("Chambers of Xeric", new HashSet<>(Arrays.asList("Dexterous prayer scroll", "Arcane prayer scroll",
 			"Twisted buckler", "Dragon hunter crossbow", "Dinh's bulwark", "Ancestral hat", "Ancestral robe top",
 			"Ancestral robe bottom", "Dragon claws", "Elder maul", "Kodai insignia", "Twisted bow")));
-		p.put("Theatre of Blood", new HashSet<>(java.util.Arrays.asList("Avernic defender hilt", "Ghrazi rapier",
+		p.put("Theatre of Blood", new HashSet<>(Arrays.asList("Avernic defender hilt", "Ghrazi rapier",
 			"Sanguinesti staff (uncharged)", "Justiciar faceguard", "Justiciar chestguard", "Justiciar legguards",
 			"Scythe of vitur (uncharged)")));
-		p.put("Tombs of Amascut", new HashSet<>(java.util.Arrays.asList("Osmumten's fang", "Lightbearer", "Elidinis' ward",
+		p.put("Tombs of Amascut", new HashSet<>(Arrays.asList("Osmumten's fang", "Lightbearer", "Elidinis' ward",
 			"Masori mask", "Masori body", "Masori chaps", "Tumeken's shadow (uncharged)")));
 		PURPLES = Collections.unmodifiableMap(p);
 	}
 
 	/** The purple in a raid's reward (its source as the Loot Tracker names it, its modes too: "Theatre of Blood: Hard
 	 *  Mode"), or null: none, or not a raid's. */
-	static String purpleOf(String source, java.util.Collection<String> items)
+	static String purpleOf(String source, Collection<String> items)
 	{
 		if (source == null || items == null)
 		{
@@ -492,11 +424,11 @@ final class Encounters
 	static int[] pastMax(int was, int now, int every)
 	{
 		int[] r = new int[2];
-		if (now <= was || now < net.runelite.api.Experience.getXpForLevel(99))
+		if (now <= was || now < Experience.getXpForLevel(99))
 		{
 			return r;
 		}
-		int lv = Math.min(net.runelite.api.Experience.getLevelForXp(now), 126), lw = net.runelite.api.Experience.getLevelForXp(was);
+		int lv = Math.min(Experience.getLevelForXp(now), 126), lw = Experience.getLevelForXp(was);
 		if (lv > 99 && lv > lw)
 		{
 			r[0] = lv;
@@ -508,7 +440,7 @@ final class Encounters
 			{
 				r[1] = (int) (now / step * every);
 			}
-			if (now >= net.runelite.api.Experience.MAX_SKILL_XP && was < net.runelite.api.Experience.MAX_SKILL_XP)
+			if (now >= Experience.MAX_SKILL_XP && was < Experience.MAX_SKILL_XP)
 			{
 				r[1] = 200;
 			}
@@ -520,7 +452,7 @@ final class Encounters
 	 *  "Rune arrow x 2,000 worth 380K"). */
 	static String dropLabel(String item, int quantity, long worth)
 	{
-		return item + (quantity > 1 ? " x " + String.format(java.util.Locale.ROOT, "%,d", quantity) : "") + " worth " + coins(worth);
+		return item + (quantity > 1 ? " x " + String.format(Locale.ROOT, "%,d", quantity) : "") + " worth " + coins(worth);
 	}
 
 	/** Coins as the game's stacks say them, a little finer: 950, 120K, 1.4M, 12.6M, 2.1B. */
@@ -584,15 +516,15 @@ final class Encounters
 	static final Run COLOSSEUM = new Run("Fortis Colosseum", 7216, false);
 	static final Run[] RUNS = {GAUNTLET, CORRUPTED, COLOSSEUM};
 	/** the objects that take the player in (ObjectID.GAUNTLET_ENTRANCE and the two it shows as, COLOSSEUM_ENTRANCE) */
-	static final Set<Integer> RUN_ENTRANCES = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList(
-		net.runelite.api.gameval.ObjectID.GAUNTLET_ENTRANCE, net.runelite.api.gameval.ObjectID.GAUNTLET_ENTRANCE_HM_DISABLED,
-		net.runelite.api.gameval.ObjectID.GAUNTLET_ENTRANCE_HM_ENABLED, net.runelite.api.gameval.ObjectID.COLOSSEUM_ENTRANCE)));
+	static final Set<Integer> RUN_ENTRANCES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+		ObjectID.GAUNTLET_ENTRANCE, ObjectID.GAUNTLET_ENTRANCE_HM_DISABLED,
+		ObjectID.GAUNTLET_ENTRANCE_HM_ENABLED, ObjectID.COLOSSEUM_ENTRANCE)));
 	/** the Gauntlet's reward chest in its lobby (ObjectID.GAUNTLET_CHEST, a multiloc, and GAUNTLET_CHEST_CLOSED, the one
 	 *  with "Open", as it shows with a reward in it); no window: its loot goes straight into the inventory (the wiki's
 	 *  Reward Chest (The Gauntlet); RuneLite's Screenshot plugin takes it as "You find some treasure in the chest!" in
 	 *  region 12127, the Loot Tracker not at all), so it's taken as a corpse's is, by what the inventory gained */
-	static final Set<Integer> GAUNTLET_CHESTS = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList(
-		net.runelite.api.gameval.ObjectID.GAUNTLET_CHEST, net.runelite.api.gameval.ObjectID.GAUNTLET_CHEST_CLOSED)));
+	static final Set<Integer> GAUNTLET_CHESTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+		ObjectID.GAUNTLET_CHEST, ObjectID.GAUNTLET_CHEST_CLOSED)));
 	/** the Gauntlet's lobby, where the player is sent after the Hunllef dies (or they die) and its chest stands */
 	static final int GAUNTLET_LOBBY = 12127;
 	/** a click on the way in counts for this many ticks: the map loading after it is the run's start */
@@ -667,7 +599,7 @@ final class Encounters
 		/** the next frame the client draws, cropped to {@code bounds} on the canvas, as PNG bytes to {@code done} (null:
 		 *  none); asked on the client's thread, answered on whichever (11/21/2026, round three: the reward window as the
 		 *  player saw it) */
-		void picture(java.awt.Rectangle bounds, java.util.function.Consumer<byte[]> done);
+		void picture(Rectangle bounds, Consumer<byte[]> done);
 
 		/** whether a glimpse of this kind is ticked ("Glimpses" and its kind's switch; a level from the setting's level up) */
 		default boolean glimpse(String kind, int level)
@@ -689,7 +621,7 @@ final class Encounters
 	}
 
 	private final Client client;
-	private final net.runelite.client.callback.ClientThread clientThread;
+	private final ClientThread clientThread;
 	private final Gson gson;
 	private final Host host;
 
@@ -799,12 +731,11 @@ final class Encounters
 	/** the windows being taken as the client draws them (their `window` lines and the moment's picture; round five),
 	 *  their pictures as they come back from the frame, and those written and still open (for their `window_close`) */
 	private final List<Shot> shots = new ArrayList<>();
-	private final java.util.concurrent.ConcurrentLinkedQueue<Shot> shotsTaken = new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private final ConcurrentLinkedQueue<Shot> shotsTaken = new ConcurrentLinkedQueue<>();
 	private final List<Shot> shown = new ArrayList<>();
 	private int shotNo;
 	/** a boss's corpse waiting to be looted (its name; the kill's tick), or null */
 	private String corpseOf;
-	private int corpseSince;
 	// (round four, 11/21/2026)
 	/** a delve of Doom of Mokhaiotl: one recording from its first level to the death, or the claim and the leaving */
 	private boolean delve, delveClaimed;
@@ -846,12 +777,12 @@ final class Encounters
 	/** the game's tick an encounter (not a glimpse) last ended at, or -1 */
 	private int encounterEnded = -1;
 	/** each skill's experience last seen (a level past 99 or a milestone is one it passed since) */
-	private final Map<Skill, Integer> xpSeen = new java.util.EnumMap<>(Skill.class);
+	private final Map<Skill, Integer> xpSeen = new EnumMap<>(Skill.class);
 	/** the marks on the recording running (kind and words), and the glimpse's own words */
 	private final Set<String> marks = new HashSet<>();
 	private String glimpseWhat;
 
-	Encounters(Client client, net.runelite.client.callback.ClientThread clientThread, Gson gson, Host host)
+	Encounters(Client client, ClientThread clientThread, Gson gson, Host host)
 	{
 		this.client = client;
 		this.clientThread = clientThread;
@@ -1637,9 +1568,9 @@ final class Encounters
 	 * whole and packed the next time the plugin starts (his)
 	 */
 	@Subscribe
-	public void onClientShutdown(net.runelite.client.events.ClientShutdown event)
+	public void onClientShutdown(ClientShutdown event)
 	{
-		java.util.concurrent.CompletableFuture<Void> stopped = new java.util.concurrent.CompletableFuture<>();
+		CompletableFuture<Void> stopped = new CompletableFuture<>();
 		clientThread.invoke(() ->
 		{
 			if (recording != null)
@@ -2020,14 +1951,14 @@ final class Encounters
 		return tripNo > 2 && "left".equals(reason);
 	}
 
-	private static final java.security.SecureRandom TRIP_RANDOM = new java.security.SecureRandom();
+	private static final SecureRandom TRIP_RANDOM = new SecureRandom();
 
 	/** A trip's id: 12 characters of base64url, random. */
 	static String newTripId()
 	{
 		byte[] b = new byte[9];
 		TRIP_RANDOM.nextBytes(b);
-		return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
 	}
 
 	/**
@@ -2241,13 +2172,6 @@ final class Encounters
 		return deadAt >= 0 && now >= deadAt + BOSS_DOWN && now >= lastFight + QUIET;
 	}
 
-	/** Whether a recording in an open boss area ends for the fight given up: OPEN_IDLE ticks with no hitsplat on or from
-	 *  the player ({@code lastFight}, the whole recording's tick). */
-	static boolean fightStopped(int now, int lastFight)
-	{
-		return now >= lastFight + OPEN_IDLE;
-	}
-
 	private boolean instance()
 	{
 		WorldView wv = client.getTopLevelWorldView();
@@ -2352,7 +2276,7 @@ final class Encounters
 	 *  not a boss up (11/22/2026; as corpseWaiting tells them). */
 	private static boolean isCorpse(NPC npc)
 	{
-		net.runelite.api.NPCComposition def = npc.getTransformedComposition();
+		NPCComposition def = npc.getTransformedComposition();
 		if (def == null || def.getActions() == null)
 		{
 			return false;
@@ -2427,7 +2351,7 @@ final class Encounters
 		{
 			return null;
 		}
-		if (objectId == net.runelite.api.gameval.ObjectID.COLOSSEUM_ENTRANCE)
+		if (objectId == ObjectID.COLOSSEUM_ENTRANCE)
 		{
 			return COLOSSEUM;
 		}
@@ -3727,7 +3651,7 @@ final class Encounters
 
 	/** Whether a big drop is the purple already marked (or the purple glimpse's own): said once, as the purple
 	 *  (12/06/2026: the local world's raid read "a purple +1", the +1 the same scroll as a big drop). */
-	static boolean purpleAlready(java.util.Collection<String> marks, String glimpse, String glimpseWhat, String drop)
+	static boolean purpleAlready(Collection<String> marks, String glimpse, String glimpseWhat, String drop)
 	{
 		if (GLIMPSE_PURPLE.equals(glimpse) && glimpseWhat != null && drop.startsWith(glimpseWhat + " worth "))
 		{
@@ -3844,7 +3768,7 @@ final class Encounters
 		{
 			return;
 		}
-		net.runelite.api.NPCComposition def = npc.getTransformedComposition();
+		NPCComposition def = npc.getTransformedComposition();
 		if (def == null)
 		{
 			return;
@@ -3879,19 +3803,19 @@ final class Encounters
 
 	/** The pet's line in the chatbox, where it's drawn on the canvas: the line's row across the chatbox (a pixel over and
 	 *  under), the newest that has its text; null while it isn't drawn (the chatbox closed, or not yet). */
-	private java.awt.Rectangle chatLineBounds(String text)
+	private Rectangle chatLineBounds(String text)
 	{
 		Widget area = client.getWidget(InterfaceID.Chatbox.SCROLLAREA);
 		if (area == null || area.isHidden() || text == null)
 		{
 			return null;
 		}
-		java.awt.Rectangle box = area.getBounds();
+		Rectangle box = area.getBounds();
 		if (box == null || box.width <= 0 || box.height <= 0)
 		{
 			return null;
 		}
-		java.awt.Rectangle best = null;
+		Rectangle best = null;
 		Widget[] kids = area.getDynamicChildren();
 		for (int k = 0; kids != null && k < kids.length; k++)
 		{
@@ -3901,7 +3825,7 @@ final class Encounters
 			{
 				continue;
 			}
-			java.awt.Rectangle b = w.getBounds();
+			Rectangle b = w.getBounds();
 			if (b == null || b.height <= 0 || !box.intersects(b))
 			{
 				continue;
@@ -3915,7 +3839,7 @@ final class Encounters
 		{
 			return null;
 		}
-		java.awt.Rectangle row = new java.awt.Rectangle(box.x, best.y - 1, box.width, best.height + 2).intersection(box);
+		Rectangle row = new Rectangle(box.x, best.y - 1, box.width, best.height + 2).intersection(box);
 		return row.isEmpty() ? null : row;
 	}
 
@@ -4132,7 +4056,7 @@ final class Encounters
 
 	/** Doom of Mokhaiotl's pile claimed (the game's script as it's taken, as the Loot Tracker reads it). */
 	@Subscribe
-	public void onScriptPreFired(net.runelite.api.events.ScriptPreFired event)
+	public void onScriptPreFired(ScriptPreFired event)
 	{
 		if (recording != null && event.getScriptId() == DOM_LOOT_CLAIM)
 		{
@@ -4156,12 +4080,12 @@ final class Encounters
 	/** What the player chose to open or loot (an object's or an NPC's menu option): kept, never written, so the loot line
 	 *  can say where its loot came from; and the inventory as it was, for a corpse's loot. */
 	@Subscribe
-	public void onMenuOptionClicked(net.runelite.api.events.MenuOptionClicked event)
+	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
 		if (recording == null)
 		{
 			// (the way into a run clicked: armed for the map of its instance; round six)
-			net.runelite.api.MenuAction act = event.getMenuAction();
+			MenuAction act = event.getMenuAction();
 			Run r = act != null && act.name().startsWith("GAME_OBJECT_")
 				? runEntered(event.getId(), Text.removeTags(event.getMenuOption() == null ? "" : event.getMenuOption())) : null;
 			if (r != null)
@@ -4221,7 +4145,7 @@ final class Encounters
 			destroyIndex = -1;
 		}
 		WorldView wv = client.getTopLevelWorldView();
-		net.runelite.api.MenuAction a = event.getMenuAction();
+		MenuAction a = event.getMenuAction();
 		NPC npc = event.getMenuEntry() == null ? null : event.getMenuEntry().getNpc();
 		if (npc != null)
 		{
@@ -4239,10 +4163,10 @@ final class Encounters
 			clickedId = event.getId();
 			clickedIndex = -1;
 			clickedKind = "obj";
-			net.runelite.api.ObjectComposition def = client.getObjectDefinition(event.getId());
+			ObjectComposition def = client.getObjectDefinition(event.getId());
 			if (def != null && def.getImpostorIds() != null)
 			{
-				net.runelite.api.ObjectComposition imp = def.getImpostor();
+				ObjectComposition imp = def.getImpostor();
 				def = imp != null ? imp : def;
 			}
 			clickedName = def == null ? null : Text.removeTags(def.getName());
@@ -4297,7 +4221,7 @@ final class Encounters
 	/** What an inventory gained over what it had (each item's count up), in the order of {@code now}'s slots. */
 	static List<int[]> gained(Map<Integer, Long> before, List<int[]> now)
 	{
-		Map<Integer, Long> after = new java.util.LinkedHashMap<>();
+		Map<Integer, Long> after = new LinkedHashMap<>();
 		for (int[] it : now)
 		{
 			after.merge(it[0], (long) it[1], Long::sum);
@@ -4340,7 +4264,7 @@ final class Encounters
 
 	private String itemName(int id)
 	{
-		net.runelite.api.ItemComposition def = client.getItemDefinition(id);
+		ItemComposition def = client.getItemDefinition(id);
 		return def == null ? null : def.getName();
 	}
 
@@ -4351,7 +4275,7 @@ final class Encounters
 		{
 			return "";
 		}
-		return name.toLowerCase(java.util.Locale.ROOT).replaceAll("\\(\\d+\\)$", "").replaceFirst("^half an? ", "")
+		return name.toLowerCase(Locale.ROOT).replaceAll("\\(\\d+\\)$", "").replaceFirst("^half an? ", "")
 			.replaceFirst("^(?:\\d/\\d|part) ", "").trim();
 	}
 
@@ -4359,14 +4283,14 @@ final class Encounters
 	 *  over the same change (gear taken off) and any item that's one the change used up in another form (a dose drunk,
 	 *  a pie half eaten: the same name less its dose or "Half a"). In the order of {@code now}'s slots. */
 	static List<int[]> lootGained(Map<Integer, Long> before, List<int[]> now, Map<Integer, Long> wornBefore,
-		Map<Integer, Long> wornNow, java.util.function.IntFunction<String> names)
+		Map<Integer, Long> wornNow, IntFunction<String> names)
 	{
-		Map<Integer, Long> after = new java.util.LinkedHashMap<>();
+		Map<Integer, Long> after = new LinkedHashMap<>();
 		for (int[] it : now)
 		{
 			after.merge(it[0], (long) it[1], Long::sum);
 		}
-		java.util.Set<String> used = new java.util.HashSet<>();
+		Set<String> used = new HashSet<>();
 		for (Map.Entry<Integer, Long> e : before.entrySet())
 		{
 			if (after.getOrDefault(e.getKey(), 0L) < e.getValue())
@@ -4426,7 +4350,7 @@ final class Encounters
 		}
 		for (NPC npc : client.getTopLevelWorldView().npcs())
 		{
-			net.runelite.api.NPCComposition def = npc.getTransformedComposition();
+			NPCComposition def = npc.getTransformedComposition();
 			String name = npc.getName() == null ? "" : Text.removeTags(npc.getName());
 			// (the killed one's name, or one fought: the Royal Titans' count line names neither titan, and each falls
 			// where it stood with its own name, Branda the Fire Queen's and Eldric the Ice King's; round four)
@@ -4527,7 +4451,7 @@ final class Encounters
 		// (a corpse's: what the player chose, "harvest" or "destroy" (Araxxor's), "loot"...; round four)
 		else if (corpse && clickedOption != null)
 		{
-			line.addProperty("choice", clickedOption.toLowerCase(java.util.Locale.ROOT));
+			line.addProperty("choice", clickedOption.toLowerCase(Locale.ROOT));
 		}
 		if (from != null)
 		{
@@ -4639,7 +4563,7 @@ final class Encounters
 		/** (the burrow) a second, fuller picture of a window still open about a second in, in the early one's place */
 		boolean again;
 		volatile byte[] png;
-		java.awt.Rectangle box;
+		Rectangle box;
 		int cw, ch;
 
 		Shot(String kind, int group, int n, String title, List<int[]> items, int inv, boolean claim, EncounterScene.Window moment)
@@ -4673,11 +4597,11 @@ final class Encounters
 	 * recording now): the game's interfaces are drawn from few colours, so one of 256 colours or fewer is written with a
 	 * palette (8 bits a pixel or fewer) when that's the smaller, and one with more as it is (24 bits). Lossless either way.
 	 */
-	static byte[] png(java.awt.image.BufferedImage img) throws java.io.IOException
+	static byte[] png(BufferedImage img) throws IOException
 	{
 		int w = img.getWidth(), h = img.getHeight();
 		int[] px = img.getRGB(0, 0, w, h, null, 0, w);
-		Map<Integer, Integer> colours = new java.util.LinkedHashMap<>();
+		Map<Integer, Integer> colours = new LinkedHashMap<>();
 		for (int p : px)
 		{
 			int rgb = p & 0xffffff;
@@ -4691,7 +4615,7 @@ final class Encounters
 				colours.put(rgb, colours.size());
 			}
 		}
-		java.awt.image.BufferedImage out = img;
+		BufferedImage out = img;
 		if (colours != null)
 		{
 			int n = Math.max(2, colours.size());
@@ -4704,10 +4628,10 @@ final class Encounters
 				b[i] = (byte) c;
 			}
 			int bits = n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
-			java.awt.image.IndexColorModel cm = new java.awt.image.IndexColorModel(bits, n, r, g, b);
-			out = new java.awt.image.BufferedImage(w, h, bits == 8 ? java.awt.image.BufferedImage.TYPE_BYTE_INDEXED
-				: java.awt.image.BufferedImage.TYPE_BYTE_BINARY, cm);
-			java.awt.image.WritableRaster ras = out.getRaster();
+			IndexColorModel cm = new IndexColorModel(bits, n, r, g, b);
+			out = new BufferedImage(w, h, bits == 8 ? BufferedImage.TYPE_BYTE_INDEXED
+				: BufferedImage.TYPE_BYTE_BINARY, cm);
+			WritableRaster ras = out.getRaster();
 			for (int y = 0; y < h; y++)
 			{
 				for (int x = 0; x < w; x++)
@@ -4716,13 +4640,13 @@ final class Encounters
 				}
 			}
 		}
-		java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-		javax.imageio.ImageIO.write(out, "png", bytes);
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		ImageIO.write(out, "png", bytes);
 		if (out != img)
 		{
 			// (the smaller of the two: a picture that repeats can pack smaller in 24 bits)
-			java.io.ByteArrayOutputStream plain = new java.io.ByteArrayOutputStream();
-			javax.imageio.ImageIO.write(img, "png", plain);
+			ByteArrayOutputStream plain = new ByteArrayOutputStream();
+			ImageIO.write(img, "png", plain);
 			if (plain.size() < bytes.size())
 			{
 				return plain.toByteArray();
@@ -4761,7 +4685,7 @@ final class Encounters
 	 *  each whose picture has come written. */
 	private void shotsCycle()
 	{
-		for (java.util.Iterator<Shot> it = shots.iterator(); it.hasNext(); )
+		for (Iterator<Shot> it = shots.iterator(); it.hasNext(); )
 		{
 			Shot s = it.next();
 			if (s.asked)
@@ -4785,7 +4709,7 @@ final class Encounters
 					s.title = t;
 				}
 			}
-			java.awt.Rectangle b = "chat".equals(s.kind) ? chatLineBounds(s.title) : s.group >= 0 ? windowBounds(s.group) : inventoryBounds();
+			Rectangle b = "chat".equals(s.kind) ? chatLineBounds(s.title) : s.group >= 0 ? windowBounds(s.group) : inventoryBounds();
 			List<int[]> got = s.items != null ? s.items : itemsOf(client.getItemContainer(s.inv));
 			// (the burrow's picture isn't held back for its items: they're read from DOM_LOOTPILE_DURING, which comes before
 			// the window, but a picture without them beats none; 11/23/2026)
@@ -4808,7 +4732,7 @@ final class Encounters
 				continue;
 			}
 			s.asked = true;
-			s.box = new java.awt.Rectangle(b);
+			s.box = new Rectangle(b);
 			s.cw = client.getCanvasWidth();
 			s.ch = client.getCanvasHeight();
 			host.picture(b, png ->
@@ -4904,7 +4828,7 @@ final class Encounters
 		byte[] png = s.png;
 		if (png != null && png.length > 0 && png.length <= EncounterScene.PICTURE_MOST)
 		{
-			line.addProperty("picture", java.util.Base64.getEncoder().encodeToString(png));
+			line.addProperty("picture", Base64.getEncoder().encodeToString(png));
 		}
 		s.openedAt = whole();
 		if (s.group < 0)
@@ -5002,16 +4926,16 @@ final class Encounters
 		return null;
 	}
 
-	private void mark(net.runelite.api.events.MenuOptionClicked event)
+	private void mark(MenuOptionClicked event)
 	{
-		net.runelite.api.MenuAction a = event.getMenuAction();
+		MenuAction a = event.getMenuAction();
 		String kind = markKind(a == null ? null : a.name());
 		if (kind == null || bankPinShowing())
 		{
 			return;
 		}
 		WorldView wv = client.getTopLevelWorldView();
-		net.runelite.api.MenuEntry entry = event.getMenuEntry();
+		MenuEntry entry = event.getMenuEntry();
 		NPC npc = entry == null ? null : entry.getNpc();
 		Player player = entry == null ? null : entry.getPlayer();
 		JsonObject line;
@@ -5081,7 +5005,7 @@ final class Encounters
 					{
 						continue;
 					}
-					net.runelite.api.ObjectComposition def = client.getObjectDefinition(o.getId());
+					ObjectComposition def = client.getObjectDefinition(o.getId());
 					if (def != null && def.getImpostorIds() != null && def.getImpostor() != null)
 					{
 						def = def.getImpostor();
@@ -5140,18 +5064,18 @@ final class Encounters
 	 *  its frame 512 by 334 with the scene showing through, is the union of what it draws instead: its texts, sprites,
 	 *  items and filled boxes, each part and its children, leaving out layers and anything near the layer's own size, so
 	 *  the picture is the window and not the scene behind it.) */
-	private java.awt.Rectangle windowBounds(int group)
+	private Rectangle windowBounds(int group)
 	{
 		if (group < 0)
 		{
 			return null;
 		}
-		java.awt.Rectangle all = null;
+		Rectangle all = null;
 		int cw = client.getCanvasWidth(), ch = client.getCanvasHeight();
-		java.awt.Rectangle canvas = new java.awt.Rectangle(0, 0, cw, ch);
+		Rectangle canvas = new Rectangle(0, 0, cw, ch);
 		Widget root = client.getWidget(group, 0);
-		java.awt.Rectangle rb = root == null || root.isHidden() ? null : root.getBounds();
-		boolean overView = rb != null && root.getType() == net.runelite.api.widgets.WidgetType.LAYER
+		Rectangle rb = root == null || root.isHidden() ? null : root.getBounds();
+		boolean overView = rb != null && root.getType() == WidgetType.LAYER
 			&& rb.width * rb.height >= cw * ch / 3;
 		if (rb != null && !overView && rb.width >= 120 && rb.height >= 80 && rb.width < cw && rb.height < ch)
 		{
@@ -5166,10 +5090,10 @@ final class Encounters
 			}
 			if (!overView)
 			{
-				java.awt.Rectangle b = w.getBounds();
+				Rectangle b = w.getBounds();
 				if (b != null && b.width > 0 && b.height > 0)
 				{
-					all = all == null ? new java.awt.Rectangle(b) : all.union(b);
+					all = all == null ? new Rectangle(b) : all.union(b);
 				}
 				continue;
 			}
@@ -5180,22 +5104,22 @@ final class Encounters
 
 	/** The union of what a part and its children draw (texts, sprites, items, models, filled boxes), leaving out layers
 	 *  and anything near {@code over}'s size (a layer over the whole view, round five). */
-	private static java.awt.Rectangle drawnIn(Widget w, java.awt.Rectangle over, java.awt.Rectangle all, int depth)
+	private static Rectangle drawnIn(Widget w, Rectangle over, Rectangle all, int depth)
 	{
 		if (w == null || w.isHidden() || depth > 6)
 		{
 			return all;
 		}
-		java.awt.Rectangle b = w.getBounds();
+		Rectangle b = w.getBounds();
 		int type = w.getType();
 		boolean big = b != null && b.width * b.height >= over.width * over.height * 0.8;
-		boolean draws = type == net.runelite.api.widgets.WidgetType.TEXT && w.getText() != null && !Text.removeTags(w.getText()).trim().isEmpty()
-			|| type == net.runelite.api.widgets.WidgetType.GRAPHIC && (w.getSpriteId() >= 0 || w.getItemId() >= 0)
-			|| type == net.runelite.api.widgets.WidgetType.MODEL
-			|| type == net.runelite.api.widgets.WidgetType.RECTANGLE && w.isFilled() && w.getOpacity() < 255;
+		boolean draws = type == WidgetType.TEXT && w.getText() != null && !Text.removeTags(w.getText()).trim().isEmpty()
+			|| type == WidgetType.GRAPHIC && (w.getSpriteId() >= 0 || w.getItemId() >= 0)
+			|| type == WidgetType.MODEL
+			|| type == WidgetType.RECTANGLE && w.isFilled() && w.getOpacity() < 255;
 		if (draws && !big && b != null && b.width > 0 && b.height > 0)
 		{
-			all = all == null ? new java.awt.Rectangle(b) : all.union(b);
+			all = all == null ? new Rectangle(b) : all.union(b);
 		}
 		for (Widget[] kids : new Widget[][]{w.getDynamicChildren(), w.getStaticChildren(), w.getNestedChildren()})
 		{
@@ -5208,14 +5132,14 @@ final class Encounters
 	}
 
 	/** The inventory's box on the canvas, when it's showing (a corpse's loot arriving there). */
-	private java.awt.Rectangle inventoryBounds()
+	private Rectangle inventoryBounds()
 	{
 		Widget w = client.getWidget(InterfaceID.Inventory.ITEMS);
 		if (w == null || w.isHidden())
 		{
 			return null;
 		}
-		java.awt.Rectangle b = w.getBounds();
+		Rectangle b = w.getBounds();
 		return b == null || b.width <= 0 ? null : b;
 	}
 
@@ -5340,7 +5264,7 @@ final class Encounters
 			// (the title's set a tick on, as Dink waits for it)
 			clientThread.invokeLater(() ->
 			{
-				net.runelite.api.widgets.Widget t = client.getWidget(InterfaceID.Questscroll.QUEST_TITLE);
+				Widget t = client.getWidget(InterfaceID.Questscroll.QUEST_TITLE);
 				String quest = t == null ? null : questOf(t.getText());
 				if (quest != null && host.glimpse(GLIMPSE_QUEST, 0, quest))
 				{

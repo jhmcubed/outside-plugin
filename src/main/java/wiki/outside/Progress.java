@@ -1,13 +1,9 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
-import java.util.List;
-import net.runelite.api.Client;
-import net.runelite.api.Quest;
-import net.runelite.api.QuestState;
-import net.runelite.api.gameval.DBTableID;
+import com.google.gson.*;
+import java.util.*;
+import net.runelite.api.*;
+import net.runelite.api.gameval.*;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 
@@ -145,8 +141,8 @@ final class Progress
 	 */
 	static JsonObject quests(int points, List<Q> list)
 	{
-		List<String> done = new java.util.ArrayList<>(), started = new java.util.ArrayList<>(), todo = new java.util.ArrayList<>();
-		List<String> free = new java.util.ArrayList<>(), mini = new java.util.ArrayList<>();
+		List<String> done = new ArrayList<>(), started = new ArrayList<>(), todo = new ArrayList<>();
+		List<String> free = new ArrayList<>(), mini = new ArrayList<>();
 		JsonObject qp = new JsonObject();
 		for (Q q : list)
 		{
@@ -176,33 +172,13 @@ final class Progress
 	{
 		JsonObject o = new JsonObject();
 		boolean on = task != null && !task.isEmpty() && left > 0;
-		o.add("task", on ? new com.google.gson.JsonPrimitive(clip(task)) : JsonNull.INSTANCE);
+		o.add("task", on ? new JsonPrimitive(clip(task)) : JsonNull.INSTANCE);
 		o.addProperty("left", on ? left : 0);
 		o.addProperty("of", on ? Math.max(left, of) : 0);
-		o.add("area", on && area != null && !area.isEmpty() ? new com.google.gson.JsonPrimitive(clip(area)) : JsonNull.INSTANCE);
+		o.add("area", on && area != null && !area.isEmpty() ? new JsonPrimitive(clip(area)) : JsonNull.INSTANCE);
 		o.addProperty("points", Math.max(0, points));
 		o.addProperty("streak", Math.max(0, streak));
 		return o;
-	}
-
-	/** The quests done in `now` and not in `before` (none when there's no before: the first read of a session). */
-	static List<String> newlyDone(JsonObject before, JsonObject now)
-	{
-		List<String> out = new java.util.ArrayList<>();
-		if (before == null || now == null)
-		{
-			return out;
-		}
-		java.util.Set<String> had = new java.util.HashSet<>();
-		before.getAsJsonArray("done").forEach(e -> had.add(e.getAsString()));
-		now.getAsJsonArray("done").forEach(e ->
-		{
-			if (!had.contains(e.getAsString()))
-			{
-				out.add(e.getAsString());
-			}
-		});
-		return out;
 	}
 
 	/** A quest's points: its own, or (with none) its subquests' added up. */
@@ -378,10 +354,10 @@ final class Progress
 			List<Integer> rows = c.getDBTableRows(DBTableID.Quest.ID);
 			if (rows != null && !rows.isEmpty())
 			{
-				List<Object[]> sorted = new java.util.ArrayList<>();
+				List<Object[]> sorted = new ArrayList<>();
 				// (a quest made of subquests has no points of its own: they're its subquests', which the list hides, so
 				// they're added up for it; 11/16/2026, Jace's page said 342/339 for the game's 342/349: Recipe for Disaster's 10)
-				java.util.Map<Integer, Integer> fromParts = new java.util.HashMap<>();
+				Map<Integer, Integer> fromParts = new HashMap<>();
 				for (int row : rows)
 				{
 					Object parent = field(c, row, DBTableID.Quest.COL_PARENT_QUEST);
@@ -408,7 +384,7 @@ final class Progress
 					sorted.add(new Object[]{sort instanceof String ? sort : name, q});
 				}
 				sorted.sort((a, b) -> ((String) a[0]).compareToIgnoreCase((String) b[0]));
-				List<Q> list = new java.util.ArrayList<>();
+				List<Q> list = new ArrayList<>();
 				for (Object[] e : sorted)
 				{
 					list.add((Q) e[1]);
@@ -423,7 +399,7 @@ final class Progress
 		{
 			// (the table not as expected: RuneLite's own list below)
 		}
-		List<String> done = new java.util.ArrayList<>(), started = new java.util.ArrayList<>(), todo = new java.util.ArrayList<>();
+		List<String> done = new ArrayList<>(), started = new ArrayList<>(), todo = new ArrayList<>();
 		Quest[] all = Quest.values();
 		for (Quest q : all)
 		{
@@ -497,7 +473,7 @@ final class Progress
 				return null;
 			}
 			boolean sailingOff = c.getVarbitValue(VarbitID.CONTENT_RESTRICT_SAILING_SERVERSIDE) >= 1;
-			List<Track> tracks = new java.util.ArrayList<>();
+			List<Track> tracks = new ArrayList<>();
 			for (int row : rows)
 			{
 				// (unset columns as the table's defaults: not hidden, no holiday, release type 1, not unlocked from the start,

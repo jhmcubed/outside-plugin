@@ -30,14 +30,15 @@
  */
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
+import com.google.gson.*;
 import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
@@ -47,29 +48,17 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.time.*;
+import java.time.format.*;
+import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import java.util.zip.CRC32;
-import java.util.zip.Deflater;
-import java.util.zip.DeflaterOutputStream;
-import java.util.zip.GZIPInputStream;
+import java.util.function.Consumer;
+import java.util.regex.*;
+import java.util.stream.*;
+import java.util.zip.*;
 import net.runelite.client.util.Filepath;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*;
 
 /**
  * The encounters' files (11/21/2026; ghillie's claude/outstation.md, "Encounters on Outside: the night's design"), as
@@ -112,9 +101,6 @@ final class EncounterFiles
 	/** How much of a file's end is read for its last line */
 	static final int TAIL_BYTES = 8192;
 	static final String INDEX = "index.json";
-	private static final Pattern COMMENT_TICKS = Pattern.compile("\"ticks\":(\\d+)");
-	private static final int FLAG_EXTRA = 4;
-	private static final int FLAG_NAME = 8;
 	private static final int FLAG_COMMENT = 16;
 	private static final Pattern FILE = Pattern.compile("^(\\d{8}-\\d{6})-(.*)\\.jsonl(?:\\.gz)?$");
 	private static final Pattern EXTENSION = Pattern.compile("(?i)\\.jsonl(?:\\.gz)?$|\\.gz$");
@@ -274,7 +260,7 @@ final class EncounterFiles
 
 		/** Writes what's queued, closes the file and packs it, then runs {@code whenDone} with the packed file's name,
 		 *  all on the writer thread, which then finishes on its own. A file that can't be packed stays as it is */
-		Future<?> close(java.util.function.Consumer<String> whenDone)
+		Future<?> close(Consumer<String> whenDone)
 		{
 			flush();
 			int length = ticks;
@@ -462,44 +448,6 @@ final class EncounterFiles
 		return 0;
 	}
 
-	/** The length a gzip's header gives, from its first bytes; -1 if it gives none */
-	static int ticksFromHeader(byte[] head, int length)
-	{
-		if (!isGzip(head, length) || length < 10)
-		{
-			return -1;
-		}
-		int flags = head[3] & 0xff;
-		int at = 10;
-		if ((flags & FLAG_EXTRA) != 0)
-		{
-			if (at + 2 > length)
-			{
-				return -1;
-			}
-			at += 2 + ((head[at] & 0xff) | (head[at + 1] & 0xff) << 8);
-		}
-		if ((flags & FLAG_NAME) != 0)
-		{
-			while (at < length && head[at] != 0)
-			{
-				at++;
-			}
-			at++;
-		}
-		if ((flags & FLAG_COMMENT) == 0 || at >= length)
-		{
-			return -1;
-		}
-		int start = at;
-		while (at < length && head[at] != 0)
-		{
-			at++;
-		}
-		Matcher m = COMMENT_TICKS.matcher(new String(head, start, at - start, StandardCharsets.ISO_8859_1));
-		return m.find() ? Integer.parseInt(m.group(1)) : -1;
-	}
-
 	private static int readUpTo(InputStream in, byte[] into) throws IOException
 	{
 		int length = 0;
@@ -515,7 +463,7 @@ final class EncounterFiles
 	 * the piece after the last one too), read a piece at a time so a long raid is never whole in memory (at most
 	 * MAX_UNPACKED unpacked: past it, an IOException).
 	 */
-	static void eachLine(Filepath f, java.util.function.Consumer<String> line) throws IOException
+	static void eachLine(Filepath f, Consumer<String> line) throws IOException
 	{
 		byte[] head = new byte[2];
 		int length;
@@ -525,7 +473,7 @@ final class EncounterFiles
 		}
 		try (InputStream raw = f.openInputStream();
 			InputStream in = isGzip(head, length) ? new GZIPInputStream(raw, 1 << 16) : raw;
-			java.io.Reader r = new java.io.InputStreamReader(in, StandardCharsets.UTF_8))
+			Reader r = new InputStreamReader(in, StandardCharsets.UTF_8))
 		{
 			char[] chunk = new char[1 << 16];
 			StringBuilder cur = new StringBuilder(4096);
@@ -558,7 +506,7 @@ final class EncounterFiles
 	 *  only: what goes on the page, at most a few MB. */
 	static final class Packer
 	{
-		private final java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream(1 << 20);
+		private final ByteArrayOutputStream body = new ByteArrayOutputStream(1 << 20);
 		private final Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
 		private final DeflaterOutputStream deflate = new DeflaterOutputStream(body, deflater, 1 << 16);
 		private final CRC32 crc = new CRC32();
@@ -757,7 +705,7 @@ final class EncounterFiles
 	static List<Filepath> chain(Filepath dir, String file) throws IOException
 	{
 		List<Filepath> parts = new ArrayList<>();
-		Set<String> seen = new java.util.HashSet<>();
+		Set<String> seen = new HashSet<>();
 		String name = file;
 		while (name != null && parts.size() < CHAIN_MOST && seen.add(name))
 		{
@@ -792,7 +740,7 @@ final class EncounterFiles
 	 * line's), its end line's "ticks" too. A later part's starting state stays: it reads as a map loading, as the replay
 	 * already takes one (its scene line clears the items and objects, its own lines set them again).
 	 */
-	static void eachJoined(List<Filepath> parts, java.util.function.Consumer<String> line) throws IOException
+	static void eachJoined(List<Filepath> parts, Consumer<String> line) throws IOException
 	{
 		long[] offset = {0};
 		for (int k = 0; k < parts.size(); k++)
@@ -875,7 +823,7 @@ final class EncounterFiles
 		}
 		try
 		{
-			return LocalDateTime.ofInstant(f.getLastModifiedTime().toInstant(), java.time.ZoneId.systemDefault());
+			return LocalDateTime.ofInstant(f.getLastModifiedTime().toInstant(), ZoneId.systemDefault());
 		}
 		catch (IOException e)
 		{

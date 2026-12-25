@@ -1,14 +1,12 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import com.google.gson.*;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.function.IntUnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import net.runelite.client.chat.ChatColorType;
-import net.runelite.client.chat.ChatMessageBuilder;
+import java.util.function.*;
+import java.util.regex.*;
+import net.runelite.client.chat.*;
 import net.runelite.client.util.Text;
 
 /**
@@ -108,7 +106,7 @@ final class LogCommand
 	/** The relay's address for an ask about a channel. */
 	static String url(String relay, String channel, Ask a)
 	{
-		String words = java.net.URLEncoder.encode(a.page, java.nio.charset.StandardCharsets.UTF_8);
+		String words = URLEncoder.encode(a.page, StandardCharsets.UTF_8);
 		return relay + "/log/" + channel + (a.replay ? "?replay=" + words : a.page.isEmpty() ? "" : "?page=" + words);
 	}
 
@@ -118,7 +116,7 @@ final class LogCommand
 	 * its name in its place). Every word from the relay goes through ChatMessageBuilder.append, which escapes it, so no tag in it draws.
 	 * `now` (unix ms) for how long ago a fight was.
 	 */
-	static String reply(JsonObject o, Ask a, String channel, IntUnaryOperator icon, java.util.function.IntFunction<String> name, long now)
+	static String reply(JsonObject o, Ask a, String channel, IntUnaryOperator icon, IntFunction<String> name, long now)
 	{
 		if (o == null)
 		{
@@ -260,7 +258,7 @@ final class LogCommand
 	}
 
 	/** An item as its icon, else its name (an item of -1: its name). */
-	private static void item(ChatMessageBuilder b, int id, IntUnaryOperator icon, java.util.function.IntFunction<String> name)
+	private static void item(ChatMessageBuilder b, int id, IntUnaryOperator icon, IntFunction<String> name)
 	{
 		int i = id > 0 ? icon.applyAsInt(id) : -1;
 		if (i >= 0)

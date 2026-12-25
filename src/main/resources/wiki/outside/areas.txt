@@ -1,0 +1,400 @@
+# RuneLite's DiscordGameEventType's areas (runelite/runelite master, read 11/16/2026; BSD 2-Clause, Copyright (c) 2018,
+# Tomas Slusny: README.md, "Credits"). Presence.java reads them. An area a line: its name | its group | its region ids.
+Abyssal Sire | boss | 11851 11850 12363 12362
+Araxxor | boss | 14489
+Cerberus | boss | 4883 5140 5395
+Commander Zilyana | boss | 11602
+Corporeal Beast | boss | 11842 11844
+Dagannoth Kings | boss | 11588 11589
+Duke Sucellus | boss | 12132
+General Graardor | boss | 11347
+Giant Mole | boss | 6993 6992
+Grotesque Guardians | boss | 6727
+Hespori | boss | 5021
+Alchemical Hydra | boss | 5536
+Kalphite Queen | boss | 13972
+Kraken | boss | 9116
+Kree'arra | boss | 11346
+K'ril Tsutsaroth | boss | 11603
+Nex | boss | 11601
+Nightmare of Ashihama | boss | 15515
+Phantom Muspah | boss | 11330
+Sarachnis | boss | 7322
+Skotizo | boss | 9048
+Thermonuclear smoke devil | boss | 9363 9619
+Tempoross | boss | 12076
+The Leviathan | boss | 8291
+The Royal Titans | boss | 11669
+The Whisperer | boss | 10595
+Vardorvis | boss | 4405
+Vorkath | boss | 9023
+Wintertodt | boss | 6462
+Yama | boss | 6045
+Zalcano | boss | 12126
+Zulrah | boss | 9007
+Al Kharid | city | 13105 13106
+Arceuus | city | 6458 6459 6460 6714 6715
+Ardougne | city | 9779 9780 10035 10036 10291 10292 10547 10548
+Bandit Camp | city | 12590
+Barbarian Outpost | city | 10039
+Barbarian Village | city | 12341
+Bedabin Camp | city | 12591
+Brimhaven | city | 11057 11058
+Burgh de Rott | city | 13874 13873 14130 14129
+Burthorpe | city | 11319 11575
+Cam Torum | city | 5525 5780 5781 6037
+Canifis | city | 13878
+Catherby | city | 11317 11318 11061
+Civitas Illa Fortis | city | 6448 6449 6704 6705 6960 6961
+Corsair Cove | city | 10028 10284
+Darkmeyer | city | 14388 14644
+Dorgesh-Kaan | city | 10835 10834
+Draynor | city | 12338 12339
+Edgeville | city | 12342
+Entrana | city | 11060 11316
+Etceteria | city | 10300
+Falador | city | 11828 11572 11827 12084
+Gu'Tanoth | city | 10031
+Gwenith | city | 8757
+Hosidius | city | 6710 6711 6712 6455 6456 6966 6967 6968 7221 7223 7224 7478 7479
+Jatizso | city | 9531
+Keldagrim | city | 11423 11422 11679 11678
+Land's End | city | 5941
+Lassar Undercity | city | 9314 9315 9316 9571 9572 9828 10338 10339 10340 10596 10852
+Lletya | city | 9265 11103
+Lovakengj | city | 5692 5691 5947 6203 6202 5690 5946
+Lumbridge | city | 12850
+Lunar Isle | city | 8253 8252 8509 8508
+Marim | region | 11051
+Meiyerditch | city | 14132 14387 14386 14385
+Menaphos | city | 12843
+Miscellania | city | 10044
+Mor Ul Rek | city | 9808 9807 10064 10063
+Mort'ton | city | 13875
+Mos Le'Harmless | city | 14637 14638 14639 14894 14895 15151 15406 15407
+Mount Karuulm | city | 5179 4923 5180
+Mountain Camp | city | 11065
+Mynydd | city | 8501
+Nardah | city | 13613
+Neitiznot | city | 9275
+Port Piscarilius | city | 6969 6971 7227 6970 7225 7226
+Piscatoris | city | 9273
+Pollnivneach | city | 13358
+Port Khazard | city | 10545
+Port Phasmatys | city | 14646
+Port Sarim | city | 12081 12082
+Prifddinas | city | 8499 8500 8755 8756 9011 9012 9013 12894 12895 13150 13151
+Rellekka | city | 10297 10553
+Rimmington | city | 11826 11570
+Seers' Village | city | 10806
+Shayzien | city | 5944 5943 6200 6199 5686 5687 5688 5689 5945
+Shilo Village | city | 11310
+Slepe | city | 14643 14899 14900 14901
+Sophanem | city | 13099
+Tai Bwo Wannai | city | 11056 11055
+Taverley | city | 11574 11573
+Tree Gnome Stronghold | city | 9525 9526 9782 9781
+Tree Gnome Village | city | 10033
+Troll Stronghold | city | 11321 11421
+Uzer | city | 13872
+Uzer Oasis | city | 13871
+Varrock | city | 12596 12597 12852 12853 12854 13108 13109 13110
+Ver Sinhaza | city | 14642
+Void Knights' Outpost | city | 10537
+Weiss | city | 11325 11581
+Witchaven | city | 10803
+Yanille | city | 10288 10032
+Zanaris | city | 9285 9541 9540 9797
+Zul-Andra | city | 8495 8751
+Abandoned Mine | dungeon | 13618 13718 11079 11078 11077 10823 10822 10821
+Ah Za Rhoon | dungeon | 11666
+Ancient Cavern | dungeon | 6483 6995
+Ape Atoll Dungeon | dungeon | 11150 10894
+Ape Atoll Banana Plantation | dungeon | 10895
+West Ardougne Basement | dungeon | 10135
+Ardougne Sewers | dungeon | 10134 10136 10391 10647
+Asgarnian Ice Caves | dungeon | 11925 12181
+Tomb of Bervirius | dungeon | 11154
+Brimhaven Dungeon | dungeon | 10901 10900 10899 10645 10644 10643
+Brine Rat Cavern | dungeon | 10910
+Catacombs of Kourend | dungeon | 6557 6556 6813 6812
+Champions' Challenge | dungeon | 12696
+Chaos Druid Tower | dungeon | 10392
+Chasm of Fire | dungeon | 5789
+Chasm of Tears | dungeon | 12948
+Chinchompa Hunting Ground | dungeon | 10129
+Civitas illa Fortis Underground | dungeon | 6549 6804 6805
+Clock Tower Basement | dungeon | 10390
+Corsair Cove Dungeon | dungeon | 8076 8332
+Crabclaw Caves | dungeon | 6553 6809
+Crandor Dungeon | dungeon | 11414
+Crash Site Cavern | dungeon | 8280 8536
+Crumbling Tower | dungeon | 7827
+Daeyalt Essence Mine | dungeon | 14744
+Digsite Dungeon | dungeon | 13464 13465
+Dorgesh-Kaan South Dungeon | dungeon | 10833
+Dorgeshuun Mines | dungeon | 12950 13206
+Draynor Sewers | dungeon | 12439 12438
+Dwarven Mines | dungeon | 12185 12184 12183
+Eagles' Peak Dungeon | dungeon | 8013
+Ectofuntus | dungeon | 14746
+Edgeville Dungeon | dungeon | 12441 12442 12443 12698
+Elemental Workshop | dungeon | 10906 7760
+Elven rabbit cave | dungeon | 13252
+Enakhra's Temple | dungeon | 12423
+Evil Chicken's Lair | dungeon | 9796
+Experiment Cave | dungeon | 14235 13979
+Ferox Enclave Dungeon | dungeon | 12700
+Forthos Dungeon | dungeon | 7323
+Fremennik Slayer Dungeon | dungeon | 10907 10908 11164
+Glarial's Tomb | dungeon | 10137
+Goblin Cave | dungeon | 10393
+Grand Tree Tunnels | dungeon | 9882
+H.A.M. Hideout | dungeon | 12694
+H.A.M. Store room | dungeon | 10321
+Heroes' Guild Mine | dungeon | 11674
+Iorwerth Dungeon | dungeon | 12737 12738 12993 12994
+Isle of Souls Dungeon | dungeon | 8593
+Jatizso Mines | dungeon | 9631
+Jiggig Burial Tomb | dungeon | 9875 9874
+Jogre Dungeon | dungeon | 11412
+Karamja Dungeon | dungeon | 11413
+Karuulm Slayer Dungeon | dungeon | 5280 5279 5023 5535 5022 4766 4510 4511 4767 4768 4512
+KGP Headquarters | dungeon | 10658
+Kruk's Dungeon | dungeon | 9358 9359 9360 9615 9616 9871 10125 10126 10127 10128 10381 10382 10383 10384 10637 10638 10639 10640
+Legends' Guild Dungeon | dungeon | 10904
+Lighthouse | dungeon | 10140
+Lizardman Caves | dungeon | 5275
+Lizardman Temple | dungeon | 5277
+Lumbridge Swamp Caves | dungeon | 12693 12949
+Lunar Isle Mine | dungeon | 9377
+Maniacal Monkey Hunter Area | dungeon | 11662
+Meiyerditch Mine | dungeon | 9544
+Miscellania Dungeon | dungeon | 10144 10400
+Mogre Camp | dungeon | 11924
+Mos Le'Harmless Caves | dungeon | 14994 14995 15251
+Motherlode Mine | dungeon | 14679 14680 14681 14935 14936 14937 15191 15192 15193
+Mourner Tunnels | dungeon | 7752 8008
+Mouse Hole | dungeon | 9046
+Meiyerditch Laboratories | dungeon | 14232 14233 14487 14488
+Myreque Hideout | dungeon | 13721 13974 13977 13978
+Myths' Guild Dungeon | dungeon | 7564 7820 7821
+Observatory Dungeon | dungeon | 9362
+Ogre Enclave | dungeon | 10387
+Ourania Cave | dungeon | 12119
+Quidamortem Cave | dungeon | 4763
+Rashiliyta's Tomb | dungeon | 11668
+Ruins of Camdozaal | dungeon | 11609 11610 11611 11865 11866 11867 12121 12122 12123
+Salt Mine | dungeon | 11425
+Saradomin Shrine (Paterdomus) | dungeon | 13722
+Shade Catacombs | dungeon | 13975
+Shadow Dungeon | dungeon | 10575 10831
+Shayzien Crypts | dungeon | 6043
+Sisterhood Sanctuary | dungeon | 14999 15000 15001 15255 15256 15257 15511 15512 15513
+Smoke Dungeon | dungeon | 12946 13202
+Sophanem Dungeon | dungeon | 13200
+Sourhog Cave | dungeon | 12695
+Stronghold of Security | dungeon | 7505 8017 8530 9297
+Stronghold Slayer Cave | dungeon | 9624 9625 9880 9881
+Tarn's Lair | dungeon | 12616 12615
+Taverley Dungeon | dungeon | 11416 11417 11671 11672 11673 11928 11929
+Temple of Ikov | dungeon | 10649 10905 10650
+Temple of Light | dungeon | 7496
+Temple of Marimbo | dungeon | 11151
+The Burrow | dungeon | 6291
+The Warrens | dungeon | 7070 7326
+Dungeon of Tolna | dungeon | 13209
+Tower of Life Basement | dungeon | 12100
+Trahaearn Mine | dungeon | 13250
+Tunnel of Chaos | dungeon | 12625
+Underground Pass | dungeon | 9369 9370
+Varrock Sewers | dungeon | 12954 13210
+Viyeldi Caves | dungeon | 9545 11153
+Warriors' Guild Basement | dungeon | 11675
+Water Ravine | dungeon | 13461
+Waterbirth Dungeon | dungeon | 9886 10142 7492 7748
+Waterfall Dungeon | dungeon | 10394
+Werewolf Agility Course | dungeon | 14234
+White Wolf Mountain Caves | dungeon | 11418 11419
+Witchhaven Shrine Dungeon | dungeon | 10903
+Wizards' Tower Basement | dungeon | 12437
+Woodcutting Guild Dungeon | dungeon | 6298
+Wyvern Cave | dungeon | 14495 14496
+Yanille Agility Dungeon | dungeon | 10388
+Ardougne Rat Pits | minigame | 10646
+Barbarian Assault | minigame | 7508 7509 10322
+Barrows | minigame | 14131 14231
+Blast Furnace | minigame | 7757
+Brimhaven Agility Arena | minigame | 11157
+Burthorpe Games Room | minigame | 8781
+Castle Wars | minigame | 9520 9620
+Clan Wars | minigame | 12621 12622 12623 13130 13131 13133 13134 13135 13386 13387 13390 13641 13642 13643 13644 13645 13646 13647 13899 13900 14155 14156
+Emir's Arena | minigame | 13362 13363
+Fishing Trawler | minigame | 7499
+Fortis Colosseum | minigame | 7216
+Fortis Colosseum Lobby | minigame | 7316
+The Gauntlet | minigame | 12127 7512
+Corrupted Gauntlet | minigame | 7768
+Giants' Foundry | minigame | 13491
+Guardians of the Rift | minigame | 14484
+Hallowed Sepulchre | minigame | 8797 9051 9052 9053 9054 9309 9563 9565 9821 10074 10075 10077
+The Inferno | minigame | 9043
+Keldagrim Rat Pits | minigame | 7753
+LMS - Deserted Island | minigame | 13658 13659 13660 13914 13915 13916
+LMS - Wild Varrock | minigame | 13918 13919 13920 14174 14175 14176 14430 14431 14432
+Mage Training Arena | minigame | 13462 13463
+Nightmare Zone | minigame | 9033
+Pest Control | minigame | 10536
+Port Sarim Rat Pits | minigame | 11926
+Pyramid Plunder | minigame | 7749
+Rogues' Den | minigame | 11854 11855 12109 12110 12111
+Sorceress's Garden | minigame | 11605
+Soul Wars | minigame | 8493 8748 8749 9005
+Temple Trekking | minigame | 8014 8270 8256 8782 9038 9294 9550 9806
+Tithe Farm | minigame | 7222
+Trouble Brewing | minigame | 15150
+Tzhaar Fight Caves | minigame | 9551
+Tzhaar Fight Pits | minigame | 9552
+Varrock Rat Pits | minigame | 11599
+Volcanic Mine | minigame | 15263 15262
+Chambers of Xeric | raid | 12889 13136 13137 13138 13139 13140 13141 13145 13393 13394 13395 13396 13397 13401
+Theatre of Blood | raid | 12611 12612 12613 12867 12869 13122 13123 13125 13379
+Tombs of Amascut | raid | 14160 14162 14164 14674 14676 15184 15186 15188 15696 15698 15700
+The Fractured Archive | raid | 16214 16726 16215 16727 16216 16728 16472 16474
+Jaltevas Pyramid | raid | 13454
+Osmumten's Burial Chamber | raid | 14672
+Abyssal Area | region | 12108
+Abyssal Nexus | region | 12106
+Agility Pyramid | region | 12105 13356
+Air Altar | region | 11339
+Al Kharid Mine | region | 13107
+Ancient Vault | region | 12644 13156
+Ape Atoll | region | 10794 10795 10974 11050
+Arandar | region | 9266 9267 9523
+Asgarnia | region | 11825 11829 11830 12085 12086
+Avium Savannah | region | 5935 5936 5937 6189 6445 6446 6447 6701 6702 6703 6957 6958 6959 7215
+Battlefield | region | 10034
+Battlefront | region | 5433 5434
+Blast Mine | region | 5948
+Body Altar | region | 10059
+Chaos Altar | region | 9035
+Cosmic Altar | region | 8523
+Cosmic Entity's Plane | region | 8267
+Crabclaw Isle | region | 6965
+Crafting Guild | region | 11571
+Crandor | region | 11314 11315
+Crash Island | region | 11562
+Dark Altar | region | 6716
+Death Altar | region | 8779
+Death Plateau | region | 11320
+Dense Essence Mine | region | 6972
+Desert Plateau | region | 13361 13617
+Digsite | region | 13365
+Dragontooth Island | region | 15159
+Draynor Manor | region | 12340
+Drill Sergeant's Training Camp | region | 12619
+Eagles' Peak | region | 9270
+Earth Altar | region | 10571
+Enchanted Valley | region | 12102
+Evil Twin Crane Room | region | 7504
+Exam Centre | region | 13364
+Falador Farm | region | 12083
+Farming Guild | region | 4922
+Feldip Hills | region | 9773 9774 10029 10030 10285 10286 10287 10542 10543
+Fenkenstrain's Castle | region | 14135
+Fight Arena | region | 10289
+Fire Altar | region | 10315
+Fisher Realm | region | 10569
+Fishing Guild | region | 10293
+Fishing Platform | region | 11059
+The Forsaken Tower | region | 5435
+Fossil Island | region | 14650 14651 14652 14906 14907 14908 15162 15163 15164
+Freaky Forester's Clearing | region | 10314
+Fremennik Province | region | 10296 10552 10808 10809 10810 10811 11064
+Fremennik Isles | region | 9276 9532
+Frogland | region | 9802
+Galvek Shipwrecks | region | 6486 6487 6488 6489 6742 6743 6744 6745
+Ghorrock Dungeon | region | 11681
+Gorak's Plane | region | 12115
+Grand Exchange | region | 12598
+God Wars Dungeon | region | 11578
+Harmony Island | region | 15148
+Hazelmere's Island | region | 10544
+Hunter Guild | region | 6191
+Ice Path | region | 11322 11323
+Iceberg | region | 10558 10559
+Icyene Graveyard | region | 14641 14897 14898
+Isafdar | region | 8497 8753 8754 9009 9010
+Island of Stone | region | 9790
+Isle of Souls | region | 8236 8237 8238 8491 8492 8494 8747 8750 9003 9004 9006 9260 9261 9262
+Jiggig | region | 9775
+Kandarin | region | 9268 9269 9014 9263 9264 9519 9524 9527 9776 9783 10037 10290 10294 10546 10551 10805 11062
+Karamja | region | 10801 10802 11054 11311 11312 11313 11566 11567 11568 11569 11822
+Kebos Lowlands | region | 4665 4666 4667 4921 5178
+Kebos Swamp | region | 4664 4920 5174 5175 5176 5430 5431
+Kharazi Jungle | region | 11053 11309 11565 11821
+Kharidian Desert | region | 12587 12844 12845 12846 12847 12848 13100 13101 13102 13103 13104 13357 13359 13360 13614 13615 13616 13869 13870
+Killerwatt Plane | region | 10577
+Great Kourend | region | 6201 6457 6713
+Kourend Woodland | region | 5942 6197 6453
+Law Altar | region | 9803
+Legends' Guild | region | 10804
+Lighthouse | region | 10040
+Lithkren | region | 14142 14398
+Lumbridge Swamp | region | 12593 12849
+Max Island | region | 11063
+McGrubor's Wood | region | 10550
+Mime's Stage | region | 8010
+Mind Altar | region | 11083
+Misthalin | region | 12594 12595 12851
+Molch | region | 5177
+Molch Island | region | 5432
+Morytania | region | 13619 13620 13621 13622 13876 13877 13879 14133 14134 14389 14390 14391 14645 14647
+Mount Quidamortem | region | 4662 4663 4918 4919
+Mr. Mordaut's Classroom | region | 7502
+Mudskipper Point | region | 11824
+Mysterious Old Man's Maze | region | 11591
+Myths' Guild | region | 9772
+Nature Altar | region | 9547
+Necropolis | region | 13098 13353 13354 13609 13610
+Northern Tundras | region | 6204 6205 6717
+Observatory | region | 9777
+Odd One Out | region | 7754
+Ortus Farm | region | 6192 6193
+Otto's Grotto | region | 10038
+Ourania Hunter Area | region | 9778
+Pirates' Cove | region | 8763
+Piscatoris Hunter Area | region | 9015 9016 9271 9272 9528
+Player Owned House | region | 7534 7535 7790 7791 8046 8047 8302 8303
+Poison Waste | region | 8752 9008
+Port Tyras | region | 8496
+Puro-Puro | region | 10307
+Quarry | region | 12589
+Ralos' Rise | region | 5424 5425 5679 5680 5681 5682
+Ranging Guild | region | 10549
+Ratcatchers Mansion | region | 11343
+Ruins of Unkah | region | 12588
+Ruins of Ullek | region | 13355 13611 13612
+Rune Essence Mine | region | 11595
+ScapeRune | region | 10058 7758 8261
+Sea Spirit Dock | region | 12332
+Ship Yard | region | 11823
+Silvarea | region | 13366
+Sinclair Mansion | region | 10807
+Slayer Tower | region | 13623 13723
+Soul Altar | region | 7228
+Stranglewood Temple | region | 4761
+Sunset Coast | region | 5934 6190
+The Scar | region | 8036 8292
+The Stranglewood | region | 4403 4404 4659 4660 4661 4916 4917
+Troll Arena | region | 11576
+Trollheim | region | 11577
+Trollweiss Mountain | region | 11066 11067 11068
+Tutorial Island | region | 12079 12080 12335 12336 12436 12592
+Underwater | region | 15008 15264
+Water Altar | region | 10827
+Waterbirth Island | region | 10042
+Wintertodt Camp | region | 6461
+Wizards' Tower | region | 12337
+Woodcutting Guild | region | 6198 6454
+Wrath Altar | region | 9291

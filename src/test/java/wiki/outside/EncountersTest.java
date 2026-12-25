@@ -315,11 +315,6 @@ public class EncountersTest
 			}
 		}
 		assertEquals(dead + Encounters.QUIET, endedAt);
-
-		// (a fight given up in an open area: the Mole dug in and chased 40 s isn't; 90 s with no hitsplat is)
-		assertFalse(Encounters.fightStopped(67, 0));
-		assertFalse(Encounters.fightStopped(Encounters.OPEN_IDLE - 1, 0));
-		assertTrue(Encounters.fightStopped(Encounters.OPEN_IDLE, 0));
 	}
 
 	/** What goes to the page by itself (11/22/2026, Jace: only a fight with a result; leaving once fought is a failure) */

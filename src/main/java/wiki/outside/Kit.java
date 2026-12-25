@@ -1,14 +1,7 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import com.google.gson.*;
+import java.util.*;
 
 /**
  * What the plugin knows of the game, field by field (the relay's names: docs/protocol.md, "The game"), and what's

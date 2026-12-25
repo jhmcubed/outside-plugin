@@ -1,10 +1,9 @@
 package wiki.outside;
 
-import java.awt.image.BufferedImage;
+import java.awt.image.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 /**
  * A looping GIF from frames (12/05/2026, MomentCard's turning moment): one palette for every frame, the 256 colours the
@@ -176,7 +175,7 @@ final class Gif
 			acc = 0;
 			size = 9;
 			int next = END + 1;
-			java.util.Arrays.fill(keys, -1);
+			Arrays.fill(keys, -1);
 			code(CLEAR);
 			int prefix = px.length == 0 ? 0 : px[0] & 0xff;
 			for (int i = 1; i < px.length; i++)
@@ -216,7 +215,7 @@ final class Gif
 				else
 				{
 					code(CLEAR);
-					java.util.Arrays.fill(keys, -1);
+					Arrays.fill(keys, -1);
 					size = 9;
 					next = END + 1;
 				}
@@ -268,11 +267,11 @@ final class Gif
 	/** A frame's pixels as 0xRRGGBB: its own array where it's an int RGB image (no copy), else a copy. */
 	private static int[] pixels(BufferedImage f)
 	{
-		if (f.getType() == BufferedImage.TYPE_INT_RGB && f.getRaster().getDataBuffer() instanceof java.awt.image.DataBufferInt
+		if (f.getType() == BufferedImage.TYPE_INT_RGB && f.getRaster().getDataBuffer() instanceof DataBufferInt
 			&& f.getRaster().getDataBuffer().getNumBanks() == 1
-			&& ((java.awt.image.DataBufferInt) f.getRaster().getDataBuffer()).getData().length == f.getWidth() * f.getHeight())
+			&& ((DataBufferInt) f.getRaster().getDataBuffer()).getData().length == f.getWidth() * f.getHeight())
 		{
-			return ((java.awt.image.DataBufferInt) f.getRaster().getDataBuffer()).getData();
+			return ((DataBufferInt) f.getRaster().getDataBuffer()).getData();
 		}
 		return f.getRGB(0, 0, f.getWidth(), f.getHeight(), null, 0, f.getWidth());
 	}

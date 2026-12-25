@@ -31,9 +31,11 @@ It compiles the plugin against your installed RuneLite and opens RuneLite with O
 - `Kit.java`: the fields and the items in them, kept apart from RuneLite so they can be tested
 - `Kept.java`: an item's charges, read from the game's own chat line
 - `Progress.java`: quests, diaries, combat achievements and the slayer task
-- `Presence.java`: what you're doing, as RuneLite's Discord plugin shows it, and its table of areas
+- `Presence.java`: what you're doing, as RuneLite's Discord plugin shows it, its areas in `src/main/resources/wiki/outside/areas.txt`
+- `Table.java`: reads the lookup tables in the resources
 - `Attach.java`: the page's key: the relay, the channel and the key
 - `Encounters.java`: the encounters' recorder (Encounter Recorder's, by Mr Gnome, folded in: `NOTICE`), with `EncounterSnap.java` (its lines), `EncounterFiles.java` (writing, packing and naming its files), `EncounterShelf.java` (the side tab's list) and `EncounterStrip.java` (what's taken out before one goes on the page, as the page's own strip.js)
+- `EncounterBosses.java`: how each boss's recording starts and ends, its table in `src/main/resources/wiki/outside/bosses.txt`
 - `OutsideConfig.java`: the settings
 
 ## Where changes are made
