@@ -23,7 +23,7 @@ Every boss of a raid on one line, down to the reward chest
 
 **Every kill, every best**
 
-![Entities slain: each boss's kill count, best time, rank and collection log slots, with Nex opened to her kill times](https://raw.githubusercontent.com/jhmcubed/outside-plugin/17e3acd16be033113581f80edcd14335e7653fbe/assets/entities-slain.png)
+![Entities slain: each boss's kill count, best time, rank and collection log slots, with Nex opened to her kill times](https://raw.githubusercontent.com/jhmcubed/outside-plugin/573f4d9adafbaef4e22f70bc534fe8ea3f3d9c26/assets/entities-slain.png)
 
 **The side tab in RuneLite**
 
