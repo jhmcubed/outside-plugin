@@ -1,35 +1,10 @@
 package wiki.outside;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import net.runelite.api.Client;
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.GameObject;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.ItemLayer;
-import net.runelite.api.Model;
-import net.runelite.api.NPC;
-import net.runelite.api.Perspective;
-import net.runelite.api.Player;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.SceneTileModel;
-import net.runelite.api.SceneTilePaint;
-import net.runelite.api.Texture;
-import net.runelite.api.TextureProvider;
-import net.runelite.api.Tile;
-import net.runelite.api.TileItem;
-import net.runelite.api.WallObject;
-import net.runelite.api.WorldView;
+import java.util.function.IntPredicate;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.gameval.VarClientID;
 
@@ -610,11 +585,6 @@ final class EncounterScene
 		}
 	}
 
-	boolean petCame()
-	{
-		return petTick >= 0;
-	}
-
 	int petTick()
 	{
 		return petTick;
@@ -774,7 +744,7 @@ final class EncounterScene
 	{
 		if (!frames.isEmpty())
 		{
-			java.util.Iterator<Frame> it = frames.iterator();
+			Iterator<Frame> it = frames.iterator();
 			while (it.hasNext())
 			{
 				Frame f = it.next();
@@ -787,7 +757,7 @@ final class EncounterScene
 		}
 		if (bytes > bufferMost)
 		{
-			java.util.Iterator<Frame> it = frames.iterator();
+			Iterator<Frame> it = frames.iterator();
 			while (it.hasNext() && bytes > bufferMost && frames.size() > 1)
 			{
 				Frame f = it.next();
@@ -849,7 +819,7 @@ final class EncounterScene
 		{
 			return;
 		}
-		java.util.Set<Shape> used = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+		Set<Shape> used = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Frame f : frames)
 		{
 			for (Sample x : f.samples)
@@ -857,7 +827,7 @@ final class EncounterScene
 				used.add(x.shape);
 			}
 		}
-		java.util.Iterator<Shape> it = shapes.values().iterator();
+		Iterator<Shape> it = shapes.values().iterator();
 		while (it.hasNext())
 		{
 			Shape sh = it.next();
@@ -1151,7 +1121,7 @@ final class EncounterScene
 			xyz[v * 3 + 2] = EncounterMoment.Builder.unit(-(y + pz));
 		}
 		byte[] tr = m.getFaceTransparencies();
-		byte[] alpha = tr == null ? null : java.util.Arrays.copyOf(tr, fc);
+		byte[] alpha = tr == null ? null : Arrays.copyOf(tr, fc);
 		f.samples.add(new Sample(s, xyz, alpha));
 		f.bytes += 48 + xyz.length * 2L + (alpha == null ? 0 : fc);
 	}
@@ -1220,8 +1190,8 @@ final class EncounterScene
 			hash = hash * 31 + c1[i];
 		}
 		byte[] tr = m.getFaceTransparencies();
-		p = new GfxPose(fc, vc, hash, java.util.Arrays.copyOf(m.getVerticesX(), vc), java.util.Arrays.copyOf(m.getVerticesY(), vc),
-			java.util.Arrays.copyOf(m.getVerticesZ(), vc), tr == null ? null : java.util.Arrays.copyOf(tr, fc),
+		p = new GfxPose(fc, vc, hash, Arrays.copyOf(m.getVerticesX(), vc), Arrays.copyOf(m.getVerticesY(), vc),
+			Arrays.copyOf(m.getVerticesZ(), vc), tr == null ? null : Arrays.copyOf(tr, fc),
 			"G" + g.getId() + "#" + fc + ":" + vc + ":" + hash);
 		if (gfxPoses.size() >= GFX_POSES_MOST)
 		{
@@ -1234,20 +1204,20 @@ final class EncounterScene
 	private Shape shape(String key, int kind, Model m, int fc)
 	{
 		EncounterMoment.Mesh mesh = new EncounterMoment.Mesh();
-		mesh.fa = java.util.Arrays.copyOf(m.getFaceIndices1(), fc);
-		mesh.fb = java.util.Arrays.copyOf(m.getFaceIndices2(), fc);
-		mesh.fc = java.util.Arrays.copyOf(m.getFaceIndices3(), fc);
-		mesh.c1 = java.util.Arrays.copyOf(m.getFaceColors1(), fc);
-		mesh.c2 = java.util.Arrays.copyOf(m.getFaceColors2(), fc);
-		mesh.c3 = java.util.Arrays.copyOf(m.getFaceColors3(), fc);
+		mesh.fa = Arrays.copyOf(m.getFaceIndices1(), fc);
+		mesh.fb = Arrays.copyOf(m.getFaceIndices2(), fc);
+		mesh.fc = Arrays.copyOf(m.getFaceIndices3(), fc);
+		mesh.c1 = Arrays.copyOf(m.getFaceColors1(), fc);
+		mesh.c2 = Arrays.copyOf(m.getFaceColors2(), fc);
+		mesh.c3 = Arrays.copyOf(m.getFaceColors3(), fc);
 		short[] t = m.getFaceTextures();
-		mesh.tex = t == null ? null : java.util.Arrays.copyOf(t, fc);
+		mesh.tex = t == null ? null : Arrays.copyOf(t, fc);
 		mesh.cls = EncounterMoment.KIND_CLASS[kind];
 		Shape s = new Shape(key, kind, mesh);
 		if (mesh.tex != null)
 		{
 			byte[] tf = m.getTextureFaces();
-			s.texFaces = tf == null ? null : java.util.Arrays.copyOf(tf, fc);
+			s.texFaces = tf == null ? null : Arrays.copyOf(tf, fc);
 			s.tp = m.getTexIndices1() == null ? null : m.getTexIndices1().clone();
 			s.tm = m.getTexIndices2() == null ? null : m.getTexIndices2().clone();
 			s.tn = m.getTexIndices3() == null ? null : m.getTexIndices3().clone();
@@ -1412,9 +1382,9 @@ final class EncounterScene
 		mesh.fc = m.getFaceIndices3();
 		if (mesh.fa.length != fc)
 		{
-			mesh.fa = java.util.Arrays.copyOf(mesh.fa, fc);
-			mesh.fb = java.util.Arrays.copyOf(mesh.fb, fc);
-			mesh.fc = java.util.Arrays.copyOf(mesh.fc, fc);
+			mesh.fa = Arrays.copyOf(mesh.fa, fc);
+			mesh.fb = Arrays.copyOf(mesh.fb, fc);
+			mesh.fc = Arrays.copyOf(mesh.fc, fc);
 		}
 		mesh.c1 = m.getFaceColors1();
 		mesh.c2 = m.getFaceColors2();
@@ -1953,7 +1923,7 @@ final class EncounterScene
 		}
 	}
 
-	static byte[] build(Taken t, Map<String, Object> base, int seed) throws java.io.IOException
+	static byte[] build(Taken t, Map<String, Object> base, int seed) throws IOException
 	{
 		return buildSmaller(t, base, seed, null);
 	}
@@ -1982,8 +1952,8 @@ final class EncounterScene
 		return at - 1;
 	}
 
-	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, java.util.function.IntPredicate outOfMemory)
-		throws java.io.IOException
+	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, IntPredicate outOfMemory)
+		throws IOException
 	{
 		OutOfMemoryError last = null;
 		for (int k = 0; k < TRY_BUDGET.length; k++)
@@ -2007,13 +1977,13 @@ final class EncounterScene
 	}
 
 	/** The moment, its tracks holding about {@code budget} bytes at most while it's built (trackBudget). */
-	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget) throws java.io.IOException
+	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget) throws IOException
 	{
 		return build(t, base, seed, budget, EncounterMoment.POINTS, false);
 	}
 
 	/** The same, its still scene {@code points} dots, and with {@code one} only the anchor's frame (no motion). */
-	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget, int points, boolean one) throws java.io.IOException
+	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget, int points, boolean one) throws IOException
 	{
 		List<Frame> fr = t.frames;
 		// the frames on the moment's clock: frame k at cycle c0 + 2k, each the newest taken at or before it

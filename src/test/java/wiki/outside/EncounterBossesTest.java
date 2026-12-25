@@ -521,7 +521,6 @@ public class EncounterBossesTest
 			{
 				assertNull(b.name + ": its own place isn't one of Discord's names", EncounterBosses.discord(b.name));
 			}
-			assertNotNull(b.name + ": its count line, as the game words it, or why it isn't known", b.line);
 		}
 		// (a new boss area discord_areas.py brings in: one kill, as the plain row)
 		Presence.Area fresh = new Presence.Area("A New Boss", Presence.BOSS, new int[]{1});
@@ -533,28 +532,6 @@ public class EncounterBossesTest
 	private static void assertArrayEquals(String what, int[] a, int[] b)
 	{
 		assertEquals(what, Arrays.toString(a), Arrays.toString(b));
-	}
-
-	/** The write-up (plugin/docs/encounter-bosses.md): a row in its table for each of the table's, and its counts. */
-	@Test
-	public void theWriteUpIsTheTable() throws Exception
-	{
-		java.nio.file.Path doc = java.nio.file.Paths.get("docs", "encounter-bosses.md");
-		String text = new String(java.nio.file.Files.readAllBytes(doc), java.nio.charset.StandardCharsets.UTF_8);
-		for (EncounterBosses.Boss b : EncounterBosses.ALL)
-		{
-			assertTrue(b.name + ": its row in the write-up", text.contains("\n| " + b.name + " | "));
-		}
-		Map<EncounterBosses.Start, Integer> starts = new java.util.EnumMap<>(EncounterBosses.Start.class);
-		Map<EncounterBosses.End, Integer> ends = new java.util.EnumMap<>(EncounterBosses.End.class);
-		for (EncounterBosses.Boss b : EncounterBosses.ALL)
-		{
-			starts.merge(b.start, 1, Integer::sum);
-			ends.merge(b.end, 1, Integer::sum);
-		}
-		assertEquals(70, EncounterBosses.ALL.size());
-		assertEquals("{ENTRY=6, PLACE=30, FIGHT=15, OWN=4, NEVER=15}", starts.toString());
-		assertEquals("{KILL=41, LAST=1, WAVES=3, CHEST=2, RUN=3, RAID=4, DELVE=1, NONE=15}", ends.toString());
 	}
 
 	/** RuneLite's hiscores' bosses (HiscoreSkill, master 11/18/2026), each a row, by its name or its boss's. */

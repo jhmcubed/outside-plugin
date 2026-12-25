@@ -1,10 +1,7 @@
 package wiki.outside;
 
 import com.google.gson.JsonObject;
-import java.util.Collection;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
 import java.util.function.Function;
 
 /**

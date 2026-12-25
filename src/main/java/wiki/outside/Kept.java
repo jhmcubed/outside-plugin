@@ -1,11 +1,10 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import java.util.Locale;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import com.google.gson.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.*;
+import java.util.regex.*;
 
 /**
  * What the plugin reads for the player's page beyond what's worn and carried, kept apart from RuneLite so it's tested
@@ -173,7 +172,7 @@ public final class Kept
 	 *  they were carried. */
 	public static int[][] lost(int[] beforeIds, int[] beforeQs, int[] afterIds, int[] afterQs)
 	{
-		Map<Integer, Long> left = new java.util.LinkedHashMap<>();
+		Map<Integer, Long> left = new LinkedHashMap<>();
 		for (int i = 0; i < beforeIds.length && i < beforeQs.length; i++)
 		{
 			if (beforeIds[i] > 0 && beforeQs[i] > 0)
@@ -388,18 +387,18 @@ public final class Kept
 	/** One frame of a motion: every vertex's x, y, z rounded (as "v"'s), as little-endian 16-bit numbers, in base64. */
 	public static String frame(float[] x, float[] y, float[] z, int vertices)
 	{
-		java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(vertices * 6).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		ByteBuffer b = ByteBuffer.allocate(vertices * 6).order(ByteOrder.LITTLE_ENDIAN);
 		for (int i = 0; i < vertices; i++)
 		{
 			b.putShort((short) clamp(Math.round(x[i])));
 			b.putShort((short) clamp(Math.round(y[i])));
 			b.putShort((short) clamp(Math.round(z[i])));
 		}
-		return java.util.Base64.getEncoder().encodeToString(b.array());
+		return Base64.getEncoder().encodeToString(b.array());
 	}
 
 	/** A motion's frames: {"fps", "v": [each frame (frame)]}. */
-	public static JsonObject frames(java.util.List<String> frames, double fps)
+	public static JsonObject frames(List<String> frames, double fps)
 	{
 		JsonObject o = new JsonObject();
 		o.addProperty("fps", Math.round(fps * 100) / 100.0);
@@ -421,7 +420,7 @@ public final class Kept
 	 * own models put them across (x and z the same, in order), the player's own are the ones before; otherwise all.
 	 * {@code fxX}/{@code fxZ}: each effect's vertices' x and z, in order.
 	 */
-	public static int ownVertices(float[] x, float[] z, int vertices, java.util.List<float[]> fxX, java.util.List<float[]> fxZ, int[] fxCounts)
+	public static int ownVertices(float[] x, float[] z, int vertices, List<float[]> fxX, List<float[]> fxZ, int[] fxCounts)
 	{
 		int s = 0;
 		for (int n : fxCounts)
@@ -532,7 +531,7 @@ public final class Kept
 	 * (the game's packed HSL, lit), then its texture (-1 for none), then u, v for each corner times 4096. A face with a
 	 * colour the game never draws is left out.
 	 */
-	public static JsonObject ground(java.util.List<int[]> tris)
+	public static JsonObject ground(List<int[]> tris)
 	{
 		JsonObject o = new JsonObject();
 		JsonArray v = new JsonArray(), f = new JsonArray(), c = new JsonArray(), g = new JsonArray(), t = new JsonArray(), uv = new JsonArray();

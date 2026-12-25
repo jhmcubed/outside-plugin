@@ -1,14 +1,7 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.GradientPaint;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import com.google.gson.*;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,12 +10,12 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
+import java.util.regex.*;
 import java.util.zip.GZIPInputStream;
 import javax.imageio.ImageIO;
+import net.runelite.client.ui.FontManager;
 
 /**
  * A fight's scene moment drawn as its link's picture (12/05/2026, update 10; Jace: "being able to see the glimpse or
@@ -84,12 +77,12 @@ final class MomentCard
 					return new String[]{"a purple", line(name, foe)};
 				case "kc":
 				{
-					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) kc ([\\d,]+)$").matcher(foe);
+					Matcher m = Pattern.compile("^(.*) kc ([\\d,]+)$").matcher(foe);
 					return m.matches() ? new String[]{"kc " + m.group(2), line(name, m.group(1))} : new String[]{foe, name};
 				}
 				case "clue":
 				{
-					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) clue (\\d+)$").matcher(foe);
+					Matcher m = Pattern.compile("^(.*) clue (\\d+)$").matcher(foe);
 					// (its big drop named too, when the casket had one: 12/06/2026, Jace: "you could include big drops for clues")
 					String drop = null;
 					for (Object mk : s.marks)
@@ -107,14 +100,14 @@ final class MomentCard
 					return new String[]{"diary complete", line(name, foe)};
 				case "xp":
 				{
-					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) (\\d+M xp)$").matcher(foe);
+					Matcher m = Pattern.compile("^(.*) (\\d+M xp)$").matcher(foe);
 					return m.matches() ? new String[]{m.group(2), line(name, m.group(1))} : new String[]{foe, name};
 				}
 				case "death":
 					return new String[]{"the subject fell", name};
 				case "level":
 				{
-					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) level (\\d+)$").matcher(foe);
+					Matcher m = Pattern.compile("^(.*) level (\\d+)$").matcher(foe);
 					return m.matches() ? new String[]{"level " + m.group(2), line(name, m.group(1))} : new String[]{foe, name};
 				}
 				default:
@@ -163,7 +156,7 @@ final class MomentCard
 		{
 			return new String[]{"the subject fell", line(name, foe, time)};
 		}
-		return new String[]{s.kc > 0 ? "kc " + String.format(java.util.Locale.ROOT, "%,d", s.kc) : "recovered footage", line(name, foe, time)};
+		return new String[]{s.kc > 0 ? "kc " + String.format(Locale.ROOT, "%,d", s.kc) : "recovered footage", line(name, foe, time)};
 	}
 
 	private static String length(int ticks)
@@ -215,7 +208,7 @@ final class MomentCard
 		byte[] cls;
 		BufferedImage window, chat;
 		/** the names whose ground items are always named and kept in view (the new log slots) */
-		java.util.Set<String> marks = java.util.Collections.emptySet();
+		Set<String> marks = Collections.emptySet();
 	}
 
 	static Dots read(byte[] file) throws IOException
@@ -345,12 +338,12 @@ final class MomentCard
 							if (mn == mx.length)
 							{
 								int to = mn * 2;
-								mx = java.util.Arrays.copyOf(mx, to);
-								my = java.util.Arrays.copyOf(my, to);
-								mz = java.util.Arrays.copyOf(mz, to);
-								ms = java.util.Arrays.copyOf(ms, to);
-								mc = java.util.Arrays.copyOf(mc, to);
-								mk = java.util.Arrays.copyOf(mk, to);
+								mx = Arrays.copyOf(mx, to);
+								my = Arrays.copyOf(my, to);
+								mz = Arrays.copyOf(mz, to);
+								ms = Arrays.copyOf(ms, to);
+								mc = Arrays.copyOf(mc, to);
+								mk = Arrays.copyOf(mk, to);
 							}
 							mx[mn] = px[i];
 							my[mn] = py[i];
@@ -389,7 +382,7 @@ final class MomentCard
 		System.arraycopy(sz, 0, d.z, 0, n);
 		System.arraycopy(still, 0, d.rgb, 0, n);
 		System.arraycopy(sc, 0, d.cls, 0, n);
-		java.util.Arrays.fill(d.size, 0, n, 1f);
+		Arrays.fill(d.size, 0, n, 1f);
 		System.arraycopy(mx, 0, d.x, n, mn);
 		System.arraycopy(my, 0, d.y, n, mn);
 		System.arraycopy(mz, 0, d.z, n, mn);
@@ -561,11 +554,11 @@ final class MomentCard
 	/** The moment's still picture as a PNG, with `words` (what happened, and the line under it) and `address` over it. */
 	static byte[] draw(byte[] moment, String[] words, String address) throws IOException
 	{
-		return draw(moment, words, address, java.util.Collections.emptySet());
+		return draw(moment, words, address, Collections.emptySet());
 	}
 
 	/** As above, the ground items named `marks` (a fight's new log slots) always named and kept in view. */
-	static byte[] draw(byte[] moment, String[] words, String address, java.util.Set<String> marks) throws IOException
+	static byte[] draw(byte[] moment, String[] words, String address, Set<String> marks) throws IOException
 	{
 		Dots d = read(moment);
 		d.marks = marks;
@@ -592,11 +585,11 @@ final class MomentCard
 	 */
 	static byte[] turning(byte[] moment, String[] words, String address) throws IOException
 	{
-		return turning(moment, words, address, java.util.Collections.emptySet());
+		return turning(moment, words, address, Collections.emptySet());
 	}
 
 	/** As above, the ground items named `marks` (a fight's new log slots) always named and kept in view. */
-	static byte[] turning(byte[] moment, String[] words, String address, java.util.Set<String> marks) throws IOException
+	static byte[] turning(byte[] moment, String[] words, String address, Set<String> marks) throws IOException
 	{
 		Dots d = read(moment);
 		d.marks = marks;
@@ -662,10 +655,10 @@ final class MomentCard
 			}
 			else
 			{
-				java.util.Arrays.fill(wr, 0);
-				java.util.Arrays.fill(wg, 0);
-				java.util.Arrays.fill(wb, 0);
-				java.util.Arrays.fill(ww, 0);
+				Arrays.fill(wr, 0);
+				Arrays.fill(wg, 0);
+				Arrays.fill(wb, 0);
+				Arrays.fill(ww, 0);
 			}
 		}
 
@@ -677,7 +670,7 @@ final class MomentCard
 			}
 			else
 			{
-				java.util.Arrays.fill(px, 0);
+				Arrays.fill(px, 0);
 			}
 			return px;
 		}
@@ -701,7 +694,7 @@ final class MomentCard
 		float cx0 = W / 2f, cy0 = VH / 2f - LIFT;
 		sc.cells(cw * ch);
 		float[] depth = sc.depth;
-		java.util.Arrays.fill(depth, Float.MAX_VALUE);
+		Arrays.fill(depth, Float.MAX_VALUE);
 		// each dot's place on the picture, in cells, and its radius
 		int n = d.n;
 		sc.dots(n);
@@ -803,7 +796,7 @@ final class MomentCard
 				int rgb = r << 16 | g << 8 | b;
 				for (int yy = 0; yy < scale; yy++)
 				{
-					java.util.Arrays.fill(px, (y * scale + yy) * pw + x * scale, (y * scale + yy) * pw + x * scale + scale, rgb);
+					Arrays.fill(px, (y * scale + yy) * pw + x * scale, (y * scale + yy) * pw + x * scale + scale, rgb);
 				}
 			}
 		}
@@ -1026,8 +1019,8 @@ final class MomentCard
 			Font small, bold;
 			try
 			{
-				small = net.runelite.client.ui.FontManager.getRunescapeSmallFont();
-				bold = net.runelite.client.ui.FontManager.getRunescapeBoldFont();
+				small = FontManager.getRunescapeSmallFont();
+				bold = FontManager.getRunescapeBoldFont();
 			}
 			catch (Throwable ex)
 			{

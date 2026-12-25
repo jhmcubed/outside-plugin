@@ -1,10 +1,6 @@
 package wiki.outside;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Each group boss kill's share of the drop chance (12/04/2026, Jace: "i'm only doing mass nex and the actual drop rate is
@@ -127,7 +123,7 @@ final class BossShare
 		}
 	}
 
-	private final java.util.Map<Boss, Fight> fights = new java.util.HashMap<>();
+	private final Map<Boss, Fight> fights = new HashMap<>();
 	private boolean mvp;
 	private long mvpAt = Long.MIN_VALUE / 2, lastAt = Long.MIN_VALUE / 2;
 	private double last = -1;

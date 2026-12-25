@@ -1,9 +1,6 @@
 package wiki.outside;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 
 /**
  * A new collection log slot from the game's pop-up (12/16/2026; Jace, on Oran Berries' Iasor seed, Hespori's first

@@ -3,6 +3,8 @@ package wiki.outside;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,7 +61,7 @@ public class EncounterFilesTest
 	{
 		byte[] gz = pack(LINES, null, 2);
 		assertEquals(LINES, unpack(gz));
-		assertEquals(2, EncounterFiles.ticksFromHeader(gz, gz.length));
+		assertEquals(2, ticksFromHeader(gz, gz.length));
 		assertTrue(EncounterFiles.isGzip(gz, gz.length));
 		EncounterFiles.Packer packer = new EncounterFiles.Packer();
 		for (String line : LINES.substring(0, LINES.length() - 1).split("\n"))
@@ -68,7 +70,7 @@ public class EncounterFilesTest
 		}
 		byte[] page = packer.finish(2);
 		assertEquals(LINES, unpack(page));
-		assertEquals(2, EncounterFiles.ticksFromHeader(page, page.length));
+		assertEquals(2, ticksFromHeader(page, page.length));
 	}
 
 	@Test
@@ -203,5 +205,43 @@ public class EncounterFilesTest
 		assertEquals(2, EncounterFiles.chain(dir, three).size());
 		// (a recording of one part is itself)
 		assertEquals(1, EncounterFiles.chain(dir, two).size());
+	}
+
+	/** The length a gzip's header gives, from its first bytes; -1 if it gives none */
+	private static int ticksFromHeader(byte[] head, int length)
+	{
+		if (!EncounterFiles.isGzip(head, length) || length < 10)
+		{
+			return -1;
+		}
+		int flags = head[3] & 0xff;
+		int at = 10;
+		if ((flags & 4) != 0)
+		{
+			if (at + 2 > length)
+			{
+				return -1;
+			}
+			at += 2 + ((head[at] & 0xff) | (head[at + 1] & 0xff) << 8);
+		}
+		if ((flags & 8) != 0)
+		{
+			while (at < length && head[at] != 0)
+			{
+				at++;
+			}
+			at++;
+		}
+		if ((flags & 16) == 0 || at >= length)
+		{
+			return -1;
+		}
+		int start = at;
+		while (at < length && head[at] != 0)
+		{
+			at++;
+		}
+		Matcher m = Pattern.compile("\"ticks\":(\\d+)").matcher(new String(head, start, at - start, StandardCharsets.ISO_8859_1));
+		return m.find() ? Integer.parseInt(m.group(1)) : -1;
 	}
 }

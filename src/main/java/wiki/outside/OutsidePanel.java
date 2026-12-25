@@ -1,29 +1,18 @@
 package wiki.outside;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
 import java.util.List;
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.ButtonGroup;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JRadioButton;
-import javax.swing.JTextField;
-import javax.swing.ImageIcon;
-import javax.swing.SwingUtilities;
-import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.FontManager;
-import net.runelite.client.ui.PluginPanel;
-import net.runelite.client.ui.components.materialtabs.MaterialTab;
-import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
-import net.runelite.client.util.ImageUtil;
-import net.runelite.client.util.SwingUtil;
+import javax.swing.*;
+import javax.swing.Timer;
+import net.runelite.client.ui.*;
+import net.runelite.client.ui.components.materialtabs.*;
+import net.runelite.client.util.*;
 
 /**
  * The plugin's side tab (11/15/2026). It shows:
@@ -172,13 +161,6 @@ public class OutsidePanel extends PluginPanel
 		 *  /fights/<channel>?discord=1), the same one Edit my page shows. Only on that press. */
 		void discordOpened();
 
-		/** "Save": the webhook pasted (null: left as it is; "": taken away) and the four ticks, to the relay (POST
-		 *  ?discord=1). The webhook goes to the relay only, never into RuneLite's settings. */
-		void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses);
-
-		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
-		void discordTest();
-
 		/** (update 11, 12/05/2026; ghillie: several webhooks, each with its own ticks, as Dink has) the whole list, in
 		 *  order (POST ?discord=1 {hooks}): each a webhook kept as it is ({@link Hook#keep}) or one pasted
 		 *  ({@link Hook#url}), with its ticks; {@code reveal}, the webhook to show whole in the answer, or -1. */
@@ -216,7 +198,7 @@ public class OutsidePanel extends PluginPanel
 	private final JLabel status = new JLabel(" ");
 	private final JTextField name = new JTextField();
 	private final JButton capture = new JButton("Capture my character");
-	private final javax.swing.JCheckBox ground = new javax.swing.JCheckBox("Ground under my model");
+	private final JCheckBox ground = new JCheckBox("Ground under my model");
 	private final JPanel motions = new JPanel();
 	private final JPanel start = new JPanel();
 	private final JPanel page = new JPanel();
@@ -233,7 +215,7 @@ public class OutsidePanel extends PluginPanel
 	// (11/16/2026, the snapshot: "Update my page", when it was last updated from here, and what the last press did)
 	private final JLabel snapStatus = small(" ");
 	private long snapAt;
-	private final javax.swing.Timer snapClock = new javax.swing.Timer(30_000, e -> showSnap());
+	private final Timer snapClock = new Timer(30_000, e -> showSnap());
 	// (11/16/2026, Jace, after a press inside the minute went unnoticed and his page kept a necklace he'd taken off: a press
 	// too soon waits, and the button counts the seconds down till it goes by itself)
 	private JButton updateButton;
@@ -244,7 +226,7 @@ public class OutsidePanel extends PluginPanel
 	private String clogWords;
 	private long clogAt;
 	private volatile long updateWaits;
-	private final javax.swing.Timer updateClock = new javax.swing.Timer(250, e -> updateCount());
+	private final Timer updateClock = new Timer(250, e -> updateCount());
 	// (11/16/2026, the permissions review: who sees the page, and taking it down, with the plugin alone)
 	private final JLabel access = small(" ");
 	private final JButton accessButton = new JButton("Make it friends only");
@@ -256,7 +238,7 @@ public class OutsidePanel extends PluginPanel
 	private final JPanel linksList = new JPanel();
 	private final JButton linkAdd = new JButton("Add a character");
 	private final JLabel linkCodeLine = small(" ");
-	private final javax.swing.JTextField linkCodeBox = new javax.swing.JTextField();
+	private final JTextField linkCodeBox = new JTextField();
 	private final JPanel linkClaimRow = new JPanel(new BorderLayout(4, 0));
 	private final JLabel linksLine = small(" ");
 
@@ -272,8 +254,8 @@ public class OutsidePanel extends PluginPanel
 	private final JLabel tendStatus = small(" ");
 	// (11/21/2026, update 6: the page arranged, and its theme song set, on the page)
 	private final JLabel editStatus = small(" ");
-	private final javax.swing.JCheckBox recordOn = new javax.swing.JCheckBox("Record my encounters");
-	private final javax.swing.JCheckBox sendOn = new javax.swing.JCheckBox("Put each on my page");
+	private final JCheckBox recordOn = new JCheckBox("Record my encounters");
+	private final JCheckBox sendOn = new JCheckBox("Put each on my page");
 	private final JLabel keptLine = small(" ");
 	/** how many are kept for good on the page, and how many may be (the relay's FIGHTS_KEPT) */
 	private int fightsKept, fightsKeptMost = 12;
@@ -292,7 +274,7 @@ public class OutsidePanel extends PluginPanel
 	private String fightMe;
 	// (update 8, 11/28/2026, Jace: "would we be able to organize this section of the plugin a bit better? especially now
 	// with kills being grouped together as trips"): which trips are opened to their kills
-	private final java.util.Set<String> tripsOpen = new java.util.HashSet<>();
+	private final Set<String> tripsOpen = new HashSet<>();
 	// (12/03/2026, Jace: "do you think we should organize a player's recorded encounters ... ?", then "yes, please
 	// proceed"): the list's views, one at a time, each with how many it holds: the newest, what's kept for good, each
 	// boss's best and the fights that filled a collection log slot (the last two kept by the page by itself)
@@ -301,23 +283,22 @@ public class OutsidePanel extends PluginPanel
 	static final String VIEW_GLIMPSES = "Glimpses";
 	/** a glimpse's mark in a list (its card's colour beside an encounter's) */
 	private static final Color GLIMPSE = new Color(0x9a, 0xd0, 0xff);
-	private final javax.swing.JComboBox<String> fightView = new javax.swing.JComboBox<>();
+	private final JComboBox<String> fightView = new JComboBox<>();
 	private String fightViewOn = VIEW_RECENT;
 	private boolean fightViewQuiet;
-	private final java.util.Set<String> putting = new java.util.HashSet<>();
+	private final Set<String> putting = new HashSet<>();
 	// (update 10, 12/04/2026: the page's Discord posts, set here as on Edit my page, one setting on the relay)
 	private final JButton discordOpen = new JButton("Post to Discord");
 	private final JPanel discordBox = new JPanel();
-	private final javax.swing.JPasswordField discordHook = new javax.swing.JPasswordField();
-	private final javax.swing.JCheckBox discordBest = new javax.swing.JCheckBox("Personal bests");
-	private final javax.swing.JCheckBox discordSlots = new javax.swing.JCheckBox("Collection log slots");
-	private final javax.swing.JCheckBox discordKept = new javax.swing.JCheckBox("Kept for good");
-	private final javax.swing.JCheckBox discordAll = new javax.swing.JCheckBox("Every fight");
-	private final javax.swing.JCheckBox discordGlimpses = new javax.swing.JCheckBox("Glimpses");
+	private final JPasswordField discordHook = new JPasswordField();
+	private final JCheckBox discordBest = new JCheckBox("Personal bests");
+	private final JCheckBox discordSlots = new JCheckBox("Collection log slots");
+	private final JCheckBox discordKept = new JCheckBox("Kept for good");
+	private final JCheckBox discordAll = new JCheckBox("Every fight");
+	private final JCheckBox discordGlimpses = new JCheckBox("Glimpses");
 	private final JButton discordTest = new JButton("Send a test");
 	private final JButton discordForget = new JButton("Remove");
 	private final JLabel discordLine = small(" ");
-	private boolean discordSet;
 	/** (update 11, 12/05/2026) one of the page's webhooks as the relay tells it: shortened, whole only when the eye asked
 	 *  for it; or, sent back, kept by its place ({@code keep}) or pasted ({@code url}); and its ticks */
 	public static final class Hook
@@ -335,9 +316,9 @@ public class OutsidePanel extends PluginPanel
 	private int hookOn;
 	private boolean hookShowing;
 	private boolean hookQuiet;
-	private final javax.swing.JComboBox<String> discordPick = new javax.swing.JComboBox<>();
+	private final JComboBox<String> discordPick = new JComboBox<>();
 	private final JButton discordEye = new JButton(eye(false));
-	private final javax.swing.JTextField discordAddress = new javax.swing.JTextField();
+	private final JTextField discordAddress = new JTextField();
 	static final int HOOKS_MOST = 5;
 
 	public OutsidePanel(Hooks hooks)
@@ -359,11 +340,11 @@ public class OutsidePanel extends PluginPanel
 		links.add(linkButton("discord.png", "Help and the community: the Outside Discord", DISCORD));
 		links.add(linkButton("github.png", "Report an issue, or read every line of the plugin", CODE));
 		titleRow.add(links, BorderLayout.EAST);
-		titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height + 4));
+		tall(titleRow, titleRow.getPreferredSize().height + 4);
 		col.add(titleRow);
 		who.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		col.add(left(who));
-		col.add(Box.createVerticalStrut(8));
+		col.add(gap(8));
 		// (11/15/2026, the plugin first: a player from the Plugin Hub with no outstation and no invite makes their own page
 		// here, under the name they're logged in as; docs/protocol.md "Claiming a name")
 		start.setLayout(new BoxLayout(start, BoxLayout.Y_AXIS));
@@ -374,7 +355,7 @@ public class OutsidePanel extends PluginPanel
 			+ " minute after you log in and hourly while you play. Each character has a page and a key of its own.")));
 		otherLine.setVisible(false);
 		start.add(left(otherLine));
-		start.add(Box.createVerticalStrut(4));
+		start.add(gap(4));
 		claim.addActionListener(e -> hooks.claim());
 		start.add(wide(claim));
 		claimStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
@@ -382,7 +363,7 @@ public class OutsidePanel extends PluginPanel
 		start.add(left(note("Have one already? Copy its station key on that computer, then paste it in the plugin's settings here (Advanced, Station key).",
 			"Have a page already, made on another computer? There, the Page tab's Copy my station key; then paste it"
 			+ " here in the plugin's settings (Advanced, Station key).")));
-		start.add(Box.createVerticalStrut(10));
+		start.add(gap(10));
 		start.setVisible(false);
 		col.add(start);
 		// (what needs a page: only when this character has one; 11/15/2026, Jace: on his alt, sburb's motions still showed)
@@ -395,12 +376,12 @@ public class OutsidePanel extends PluginPanel
 		facts.add(fact("Proof", infoProof));
 		facts.add(fact("Who sees it", infoAccess));
 		facts.add(fact("Last updated", infoUpdated));
-		facts.setMaximumSize(new Dimension(Integer.MAX_VALUE, 80));
+		tall(facts, 80);
 		page.add(facts);
 		proofLine.setForeground(new Color(0xff, 0x69, 0xb4));
 		proofLine.setVisible(false);
 		page.add(left(proofLine));
-		page.add(Box.createVerticalStrut(8));
+		page.add(gap(8));
 		page.add(wide(updateButton = button("Update my page", hooks::update)));
 		snapStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		snapStatus.setVisible(false);
@@ -408,7 +389,7 @@ public class OutsidePanel extends PluginPanel
 		clogLine.setForeground(LIME);
 		clogLine.setVisible(false);
 		page.add(left(clogLine));
-		page.add(Box.createVerticalStrut(4));
+		page.add(gap(4));
 		// (11/21/2026, update 6; Jace, of editing his own page and adding a song: "Build it, they should be a part of update
 		// 6"): Edit my page beside Open my page, the page opened to arrange it and set its theme song
 		JPanel openRow = new JPanel(new GridLayout(1, 0, 4, 0));
@@ -416,21 +397,21 @@ public class OutsidePanel extends PluginPanel
 		JButton editButton = button("Edit my page", hooks::editPage);
 		editButton.setToolTipText(tip("Open your page as its owner: arrange it, set its theme song, keep your encounters' moments, tend its register (the link works for 12 hours)"));
 		openRow.add(editButton);
-		openRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		tall(openRow, 30);
 		page.add(openRow);
 		editStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		editStatus.setVisible(false);
 		page.add(left(editStatus));
-		page.add(Box.createVerticalStrut(4));
+		page.add(gap(4));
 		page.add(wide(button("Show what's sent", () -> hooks.showSent())));
 		snapClock.start();
-		page.add(Box.createVerticalStrut(10));
+		page.add(gap(10));
 
 		JPanel display = new JPanel();
 		display.setLayout(new BorderLayout());
 		MaterialTabGroup tabs = new MaterialTabGroup(display);
 		tabs.setLayout(new GridLayout(1, 0, 4, 0));
-		tabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		tall(tabs, 28);
 
 		// the page: when it goes, and what goes with it
 		JPanel pageTab = tab();
@@ -443,29 +424,29 @@ public class OutsidePanel extends PluginPanel
 		// the buttons pressed every session, which stay above. A list since 11/19/2026, Cranky: "maybe the button would
 		// be 'add a goal item' and it would just add to the list, and you'd just have to x any you don't want anymore";
 		// Jace: one of them shown as its 3D model, the rest listed under it)
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		pageTab.add(left(heading("Your goals")));
 		pageTab.add(left(note("Items you're after: your page shows your kill count and how dry you are for each, and the one picked as a 3D model.",
 			"Items you're after: your page shows your kill count where each"
 			+ " drops and how dry you are for it, and the one picked here as its 3D model (or none).")));
-		pageTab.add(Box.createVerticalStrut(6));
+		pageTab.add(gap(6));
 		goalAdd.addActionListener(ev -> hooks.addGoal());
 		pageTab.add(wide(goalAdd));
 		goalList.setLayout(new BoxLayout(goalList, BoxLayout.Y_AXIS));
 		goalList.setOpaque(false);
 		goalList.setVisible(false);
-		pageTab.add(Box.createVerticalStrut(4));
+		pageTab.add(gap(4));
 		pageTab.add(goalList);
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		// (the More tab's parts, folded into the Page tab 11/18/2026, update 4, Jace: all of them are about the page;
 		// in his order: who sees it, Dink, the register, then taking it down last, on its own)
 		pageTab.add(left(heading("Who sees it")));
 		pageTab.add(left(access));
-		pageTab.add(Box.createVerticalStrut(4));
+		pageTab.add(gap(4));
 		accessButton.addActionListener(e -> hooks.friendsOnly(!friends));
 		pageTab.add(wide(accessButton));
 		friendsLink.setLayout(new BoxLayout(friendsLink, BoxLayout.Y_AXIS));
-		friendsLink.add(Box.createVerticalStrut(4));
+		friendsLink.add(gap(4));
 		friendsLink.add(wide(button("Copy the friends' link", hooks::copyFriendsLink)));
 		friendsLink.setVisible(false);
 		pageTab.add(friendsLink);
@@ -473,14 +454,14 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(left(accessStatus));
 		// (update 11, 12/05/2026: alts under one page; the plan's, docs/hub-submission.md "Update 11"; Jace, 11/22/2026:
 		// private to begin with, a row of names under the main's on its page. One button until it's opened, read then)
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		pageTab.add(left(heading("Your characters")));
 		pageTab.add(left(note("Link your alts to this page with a one-time code. Each keeps its own page.",
 			"Link your other characters to this one: press Add a character here, then type the code in the alt's own"
 			+ " Outside side tab, under Link to my main, within 10 minutes. Each character keeps its own page and key; the"
 			+ " main's page lists its alts and each alt's links back, only for the links you show. Links start private."
 			+ " Up to 10 alts. Unlink from either side, at once.")));
-		pageTab.add(Box.createVerticalStrut(4));
+		pageTab.add(gap(4));
 		linksOpen.setToolTipText(tip("your alts, or your main, as the relay has them: read when you press it"));
 		linksOpen.addActionListener(e ->
 		{
@@ -505,7 +486,7 @@ public class OutsidePanel extends PluginPanel
 			linksLine.setText("asking for a code…");
 			hooks.linkCode();
 		});
-		linksBox.add(Box.createVerticalStrut(4));
+		linksBox.add(gap(4));
 		linksBox.add(wide(linkAdd));
 		linkCodeLine.setForeground(LIME);
 		linkCodeLine.setVisible(false);
@@ -517,32 +498,32 @@ public class OutsidePanel extends PluginPanel
 			String c = linkCodeBox.getText().trim();
 			if (c.isEmpty())
 			{
-				linksLine.setText("<html><div style='width:155px'>type the code from your main's side tab</div></html>");
+				linksLine.setText(wrap(155, "type the code from your main's side tab"));
 				return;
 			}
 			linksLine.setText("linking…");
 			hooks.linkClaim(c);
 		});
-		claim.setMargin(new java.awt.Insets(2, 4, 2, 4));
+		claim.setMargin(new Insets(2, 4, 2, 4));
 		linkClaimRow.add(claim, BorderLayout.EAST);
-		linkClaimRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		linksBox.add(Box.createVerticalStrut(4));
+		tall(linkClaimRow, 28);
+		linksBox.add(gap(4));
 		linksBox.add(linkClaimRow);
 		linksLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		linksBox.add(left(linksLine));
 		pageTab.add(linksBox);
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		pageTab.add(left(heading("Field reports with Dink")));
 		pageTab.add(left(note("Using Dink? Paste this on its own line in its Primary Webhook URLs: what you switch on there shows on your page."
 			+ " Keep it to yourself: it holds your station key.",
 			"Use the Dink plugin? Paste this on its own line in Dink's Primary"
 			+ " Webhook URLs: what you switch on in Dink then shows on your page and the globe as it happens. Nothing from the"
 			+ " Wilderness or PvP is ever shown. It holds your station key: keep it to yourself.")));
-		pageTab.add(Box.createVerticalStrut(6));
+		pageTab.add(gap(6));
 		pageTab.add(wide(button("Copy my address for Dink", () -> hooks.copyDink())));
 		dinkStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		pageTab.add(left(dinkStatus));
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		// (11/16/2026, Jace: "There is currently no way for someone who doesn't have the outstation to remove comments
 		// from people off of their profile": the page opens with a link only this browser has, good for 12 hours)
 		// (11/17/2026, Jace: the page's chat, while nothing transmits, is its register: visitors sign it, you read it later)
@@ -554,11 +535,11 @@ public class OutsidePanel extends PluginPanel
 		notesLine.setForeground(LIME);
 		notesLine.setVisible(false);
 		pageTab.add(left(notesLine));
-		pageTab.add(Box.createVerticalStrut(6));
+		pageTab.add(gap(6));
 		pageTab.add(wide(button("Edit my page", hooks::tendChat)));
 		tendStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		pageTab.add(left(tendStatus));
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		// (11/18/2026, Jace: "a button to the plugin that opens up their page and embeds the key into it so they dont have
 		// to manually paste it": the aether takes an outstation's own name with its key, asked for on the page otherwise)
 		// (11/22/2026: the same key signs notes in any page's register, with the lime star)
@@ -568,9 +549,9 @@ public class OutsidePanel extends PluginPanel
 			+ " register. Your name is yours there: this opens your page in your browser with your key, kept in that"
 			+ " browser, so the aether lets you in under your own name and your notes in any register carry your lime"
 			+ " star.")));
-		pageTab.add(Box.createVerticalStrut(6));
+		pageTab.add(gap(6));
 		pageTab.add(wide(button("Talk in the aether as me", hooks::aetherAsMe)));
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		// (11/19/2026, Jace: a player with only the plugin needs their key too, for Outside on another computer: his Mac had
 		// none, and his PC's went missing; the Hub's version had no way to show it)
 		pageTab.add(left(heading("Your page's key")));
@@ -578,18 +559,18 @@ public class OutsidePanel extends PluginPanel
 			"For Outside on another computer: copy it here, then paste"
 			+ " it there in the plugin's settings, Advanced, Station key. Keep it to yourself: whoever has it can change your"
 			+ " page.")));
-		pageTab.add(Box.createVerticalStrut(6));
+		pageTab.add(gap(6));
 		pageTab.add(wide(button("Copy my station key", hooks::copyKey)));
 		keyStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		pageTab.add(left(keyStatus));
-		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(gap(12));
 		pageTab.add(wide(button("Take my page down", () ->
 		{
-			int sure = javax.swing.JOptionPane.showConfirmDialog(this,
+			int sure = JOptionPane.showConfirmDialog(this,
 				"Take your Outside page down? Everything on it goes, and the name is free for anyone to claim."
-					, "Take my page down", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-				javax.swing.JOptionPane.WARNING_MESSAGE);
-			if (sure == javax.swing.JOptionPane.OK_OPTION)
+					, "Take my page down", JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.WARNING_MESSAGE);
+			if (sure == JOptionPane.OK_OPTION)
 			{
 				hooks.takeDown();
 			}
@@ -605,62 +586,62 @@ public class OutsidePanel extends PluginPanel
 			+ " with it. Do nothing, and it records you and your pet standing. Your page shows it, and keeps it under its name."
 			+ " Capture a still keeps you as you are the moment you press it, as your page's still; until you do, your still is"
 			+ " your last capture's first moment.")));
-		charTab.add(Box.createVerticalStrut(6));
+		charTab.add(gap(6));
 		JPanel named = new JPanel(new BorderLayout(6, 0));
 		JLabel nl = small("Name");
 		named.add(nl, BorderLayout.WEST);
 		name.setToolTipText(tip("a name for it on your page (blank: \"idle\" if you stand, \"motion\" if you do something)"));
 		named.add(name, BorderLayout.CENTER);
-		named.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(named, 26);
 		charTab.add(named);
-		charTab.add(Box.createVerticalStrut(6));
+		charTab.add(gap(6));
 		capture.addActionListener(e -> hooks.capture(name.getText().trim()));
 		charTab.add(wide(capture));
 		// (11/18/2026, update 4, Cranky: "a 'capture still' capturing the frame i click it like runeprofile does": the still
 		// was a capture's first moment, each capture's, so it followed whatever was recorded last)
-		charTab.add(Box.createVerticalStrut(4));
+		charTab.add(gap(4));
 		JButton stillButton = button("Capture a still", hooks::captureStill);
-		stillButton.setToolTipText("<html><div style='width:220px'>You, as you are the moment you press it (mid-emote too),"
-			+ " as your page's still. A capture doesn't change it after that.</div></html>");
+		stillButton.setToolTipText(wrap(220, "You, as you are the moment you press it (mid-emote too),"
+			+ " as your page's still. A capture doesn't change it after that."));
 		charTab.add(wide(stillButton));
 		// (11/17/2026, Jace: the ground's switch here, by the capture it goes with, not in the plugin's settings)
 		ground.setSelected(hooks.ground());
-		ground.setToolTipText("<html><div style='width:220px'>When you capture your character, the ground round you then"
+		ground.setToolTipText(wrap(220, "When you capture your character, the ground round you then"
 			+ " (about five tiles each way: its paint and its shape, no objects or people) goes with it, and your page draws"
-			+ " you standing on it.</div></html>");
+			+ " you standing on it."));
 		ground.addActionListener(e ->
 		{
 			boolean on = ground.isSelected();
-			if (on && javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:260px'>Each time you capture your"
+			if (on && JOptionPane.showConfirmDialog(this, wrap(260, "Each time you capture your"
 				+ " character, the ground round you then (about five tiles each way) goes to the Outside relay, a server not"
 				+ " controlled or verified by the RuneLite developers, and your Outside page shows it to anyone who opens"
-				+ " it.</div></html>", "Ground under my model", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-				javax.swing.JOptionPane.WARNING_MESSAGE) != javax.swing.JOptionPane.OK_OPTION)
+				+ " it."), "Ground under my model", JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION)
 			{
 				ground.setSelected(false);
 				return;
 			}
 			hooks.setGround(on);
 		});
-		JPanel groundRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 2));
+		JPanel groundRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		groundRow.add(ground);
-		groundRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(groundRow, 26);
 		charTab.add(groundRow);
 		status.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		charTab.add(left(status));
-		charTab.add(Box.createVerticalStrut(12));
+		charTab.add(gap(12));
 		JPanel head = new JPanel(new BorderLayout());
 		head.add(heading("On your page"), BorderLayout.WEST);
 		JButton again = new JButton("Refresh");
 		again.setToolTipText(tip("read the list again (nothing's sent)"));
 		again.addActionListener(e -> hooks.refresh());
 		head.add(again, BorderLayout.EAST);
-		head.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		tall(head, 28);
 		charTab.add(head);
-		charTab.add(left(small("<html><div style='width:155px'>The one picked shows first to everyone who opens your page.</div></html>")));
+		charTab.add(left(small(wrap(155, "The one picked shows first to everyone who opens your page."))));
 		motions.setLayout(new GridLayout(0, 1, 0, 4));
 		charTab.add(motions);
-		charTab.add(Box.createVerticalStrut(12));
+		charTab.add(gap(12));
 		charTab.add(wide(button("Take my model off my page", hooks::removeModel)));
 		tabs.addTab(new MaterialTab("Model", tabs, charTab));
 
@@ -675,26 +656,26 @@ public class OutsidePanel extends PluginPanel
 			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight ("
 			+ OutsideConfig.GLIMPSE_KINDS_LONG + ") as the plugin's Glimpses settings tick them. With Put each on my"
 			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
-		fightTab.add(Box.createVerticalStrut(6));
+		fightTab.add(gap(6));
 		recordOn.setSelected(hooks.recordingOn());
-		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, and for a"
+		recordOn.setToolTipText(wrap(220, "On, a recording starts by itself at a boss or a raid, and for a"
 			+ " glimpse the Glimpses settings tick, never in the Wilderness or PvP. Also in the plugin's settings,"
-			+ " Encounters.</div></html>");
+			+ " Encounters."));
 		recordOn.addActionListener(e -> hooks.setRecordingOn(recordOn.isSelected()));
 		JPanel onRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		onRow.add(recordOn);
-		onRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(onRow, 26);
 		fightTab.add(onRow);
 		// (11/21/2026, round two: every encounter up by itself, Jace's ask; the Hub's warning in its tip)
 		sendOn.setSelected(hooks.sendingOn());
-		sendOn.setToolTipText("<html><div style='width:220px'>On, each encounter goes to your Outside page as it ends, with"
+		sendOn.setToolTipText(wrap(220, "On, each encounter goes to your Outside page as it ends, with"
 			+ " its scene moment: other players' names, their chat and your exact experience taken out first, then sent to the"
 			+ " Outside relay, a server not controlled or verified by the RuneLite developers. Off, only when you press Put on"
-			+ " my page. Also in the plugin's settings.</div></html>");
+			+ " my page. Also in the plugin's settings."));
 		sendOn.addActionListener(e -> hooks.setSendingOn(sendOn.isSelected()));
 		JPanel sendRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		sendRow.add(sendOn);
-		sendRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(sendRow, 26);
 		fightTab.add(sendRow);
 		recordNow.addActionListener(e -> hooks.recordToggle());
 		fightTab.add(wide(recordNow));
@@ -703,10 +684,10 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(left(recordLine));
 		// (12/05/2026, Jace in his in-game test of update 10: at the bottom, under every card, few would find it; it sits
 		// here with the other sending settings, above the list, one button until it's opened)
-		fightTab.add(Box.createVerticalStrut(4));
-		discordOpen.setToolTipText("<html><div style='width:220px'>Your page's fights posted to your own Discord channel"
+		fightTab.add(gap(4));
+		discordOpen.setToolTipText(wrap(220, "Your page's fights posted to your own Discord channel"
 			+ " by the Outside relay, through a webhook you make in Discord. The same setting as Edit my page on your"
-			+ " Outside page.</div></html>");
+			+ " Outside page."));
 		discordOpen.addActionListener(e ->
 		{
 			boolean open = !discordBox.isVisible();
@@ -732,7 +713,7 @@ public class OutsidePanel extends PluginPanel
 		// the list's last line)
 		discordPick.setToolTipText(tip("up to " + HOOKS_MOST + " webhooks, each with its own ticks below: pick one to change its"
 			+ " ticks, or \"a new webhook\" to add one"));
-		discordPick.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(discordPick, 26);
 		discordPick.setVisible(false);
 		discordPick.addActionListener(e ->
 		{
@@ -748,11 +729,11 @@ public class OutsidePanel extends PluginPanel
 		addressRow.add(discordAddress, BorderLayout.CENTER);
 		// (a field no one types in: the whole address can be selected and copied once the eye shows it)
 		discordAddress.setEditable(false);
-		discordAddress.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 2, 0, 2));
+		discordAddress.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
 		discordAddress.setFont(FontManager.getRunescapeSmallFont());
 		discordAddress.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		discordAddress.setOpaque(false);
-		discordEye.setMargin(new java.awt.Insets(0, 4, 0, 4));
+		discordEye.setMargin(new Insets(0, 4, 0, 4));
 		discordEye.setToolTipText(tip("show the whole address, or shorten it again"));
 		discordEye.addActionListener(e ->
 		{
@@ -771,18 +752,18 @@ public class OutsidePanel extends PluginPanel
 			hooks.discordReveal(hookOn);
 		});
 		addressRow.add(discordEye, BorderLayout.EAST);
-		addressRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(addressRow, 26);
 		addressRow.setVisible(false);
 		discordAddress.putClientProperty("row", addressRow);
 		discordBox.add(addressRow);
 		discordHook.setToolTipText(tip("a Discord webhook: https://discord.com/api/webhooks/…"));
-		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(discordHook, 26);
 		discordBox.add(discordHook);
-		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+		for (JCheckBox c : new JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
 		{
 			c.setEnabled(false);
 			// (a tick saves at once, the webhook left as it is)
-			c.addActionListener(e -> saveDiscord(false));
+			c.addActionListener(e -> saveHooks(null));
 			discordBox.add(left(c));
 		}
 		discordBest.setToolTipText(tip("a fight with a new personal best, as the game said it"));
@@ -794,25 +775,20 @@ public class OutsidePanel extends PluginPanel
 		// (Save a row of its own, then Send a test and Remove side by side: three in a row were cut to "Send..." and
 		// "Remo..." in the tab's width; 12/05/2026, the local world's test of update 10)
 		JPanel saveRow = new JPanel(new GridLayout(1, 1));
-		saveRow.add(button("Save", () -> saveDiscord(true)));
-		saveRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		saveRow.add(button("Save", () -> saveHooks(new String(discordHook.getPassword()).trim())));
+		tall(saveRow, 30);
 		discordBox.add(saveRow);
-		discordBox.add(Box.createVerticalStrut(4));
+		discordBox.add(gap(4));
 		JPanel discordRow = new JPanel(new GridLayout(1, 2, 4, 0));
 		for (JButton b : new JButton[]{discordTest, discordForget})
 		{
-			b.setMargin(new java.awt.Insets(2, 2, 2, 2));
+			b.setMargin(new Insets(2, 2, 2, 2));
 		}
 		discordTest.setEnabled(false);
 		discordTest.addActionListener(e ->
 		{
 			discordLine.setText("sending a test…");
-			if (hookList != null)
-			{
-				hooks.discordTest(hookOn);
-				return;
-			}
-			hooks.discordTest();
+			hooks.discordTest(hookOn);
 		});
 		discordRow.add(discordTest);
 		discordForget.setEnabled(false);
@@ -820,26 +796,21 @@ public class OutsidePanel extends PluginPanel
 		discordForget.addActionListener(e ->
 		{
 			discordLine.setText("taking it off…");
-			if (hookList != null)
+			List<Hook> list = sendBack();
+			if (hookOn < list.size())
 			{
-				List<Hook> list = sendBack();
-				if (hookOn < list.size())
-				{
-					list.remove(hookOn);
-				}
-				hookOn = Math.max(0, Math.min(hookOn, list.size() - 1));
-				hooks.discordHooks(list, -1);
-				return;
+				list.remove(hookOn);
 			}
-			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
+			hookOn = Math.max(0, Math.min(hookOn, list.size() - 1));
+			hooks.discordHooks(list, -1);
 		});
 		discordRow.add(discordForget);
-		discordRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		tall(discordRow, 30);
 		discordBox.add(discordRow);
 		discordLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		discordBox.add(left(discordLine));
 		fightTab.add(discordBox);
-		fightTab.add(Box.createVerticalStrut(12));
+		fightTab.add(gap(12));
 		JPanel fightHead = new JPanel(new BorderLayout());
 		// (12/06/2026, Jace: "it's kind of weird to see the section be called your encounters, and then upon switching the
 		// subsection to glimpses...": one word for both kinds, whichever view is picked)
@@ -848,12 +819,12 @@ public class OutsidePanel extends PluginPanel
 		fightAgain.setToolTipText(tip("read the list again, and what's on your page"));
 		fightAgain.addActionListener(e -> hooks.encountersShown());
 		fightHead.add(fightAgain, BorderLayout.EAST);
-		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		tall(fightHead, 28);
 		fightTab.add(fightHead);
-		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
+		fightView.setToolTipText(wrap(220, "Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
 			+ " Best times: each boss's quickest on your page, kept until you beat it."
 			+ " Collection log: the fights that added to your collection log, kept for good by themselves."
-			+ "</div></html>");
+			+ ""));
 		fightView.addActionListener(e ->
 		{
 			if (!fightViewQuiet && fightView.getSelectedIndex() >= 0)
@@ -864,7 +835,7 @@ public class OutsidePanel extends PluginPanel
 		});
 		JPanel viewRow = new JPanel(new GridLayout(1, 1));
 		viewRow.add(fightView);
-		viewRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		tall(viewRow, 28);
 		viewRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
 		fightTab.add(viewRow);
 		fightsOff.setForeground(new Color(0xff, 0x69, 0xb4));
@@ -878,7 +849,7 @@ public class OutsidePanel extends PluginPanel
 		fightList.setLayout(new BoxLayout(fightList, BoxLayout.Y_AXIS));
 		fightList.add(left(small("(not read yet)")));
 		fightTab.add(fightList);
-		fightTab.add(Box.createVerticalStrut(8));
+		fightTab.add(gap(8));
 		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
 		MaterialTab fightsTab = new MaterialTab("Recordings", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
@@ -892,19 +863,19 @@ public class OutsidePanel extends PluginPanel
 
 		// (11/21/2026: each tab as wide as its name needs and the rest shared out by that, where they were thirds:
 		// "Encounters" is wider than a third, less a tab's own sides)
-		java.awt.GridBagLayout bag = new java.awt.GridBagLayout();
+		GridBagLayout bag = new GridBagLayout();
 		tabs.setLayout(bag);
-		for (java.awt.Component c : tabs.getComponents())
+		for (Component c : tabs.getComponents())
 		{
-			java.awt.GridBagConstraints g = new java.awt.GridBagConstraints();
-			g.fill = java.awt.GridBagConstraints.HORIZONTAL;
+			GridBagConstraints g = new GridBagConstraints();
+			g.fill = GridBagConstraints.HORIZONTAL;
 			g.weightx = c.getPreferredSize().width;
-			g.insets = new java.awt.Insets(0, 2, 0, 2);
+			g.insets = new Insets(0, 2, 0, 2);
 			bag.setConstraints(c, g);
 		}
 		tabs.select(first);
 		page.add(tabs);
-		page.add(Box.createVerticalStrut(8));
+		page.add(gap(8));
 		page.add(display);
 		access(null);
 
@@ -970,9 +941,9 @@ public class OutsidePanel extends PluginPanel
 		SwingUtilities.invokeLater(() ->
 		{
 			friends = Boolean.TRUE.equals(friendsOnly);
-			access.setText("<html><div style='width:155px'>" + (friendsOnly == null ? "Anyone with the link, unless you've made it friends only."
+			access.setText(wrap(155, (friendsOnly == null ? "Anyone with the link, unless you've made it friends only."
 				: friends ? "Friends only: only those you give the friends' link to. It's off the globe and its field reports."
-				: "Anyone with the link, and you show on Outside.wiki's globe and its field reports while you play.") + "</div></html>");
+				: "Anyone with the link, and you show on Outside.wiki's globe and its field reports while you play.")));
 			accessButton.setText(friends ? "Open it to anyone" : "Make it friends only");
 			infoAccess.setText(friendsOnly == null ? "…" : friends ? "friends only" : "anyone");
 			friendsLink.setVisible(friends);
@@ -983,7 +954,7 @@ public class OutsidePanel extends PluginPanel
 	/** A line under "Who sees it". */
 	public void accessStatus(String words)
 	{
-		SwingUtilities.invokeLater(() -> accessStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>"));
+		say(accessStatus, said(words));
 	}
 
 	/** How many visitors' notes the register has that haven't been read here (0: the line hidden). */
@@ -1011,7 +982,7 @@ public class OutsidePanel extends PluginPanel
 	private void showClog()
 	{
 		String w = clogWords == null ? null : clogAt > 0 ? clogWords + ", " + snapWords(clogAt).replaceFirst("^updated ", "") : clogWords;
-		clogLine.setText(w == null ? " " : "<html><div style='width:155px'>" + esc(w) + "</div></html>");
+		clogLine.setText(said(w));
 		clogLine.setVisible(w != null);
 		revalidate();
 	}
@@ -1021,7 +992,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			editStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			editStatus.setText(said(words));
 			editStatus.setVisible(words != null);
 			revalidate();
 		});
@@ -1030,13 +1001,13 @@ public class OutsidePanel extends PluginPanel
 	/** A line under the register's Edit my page. */
 	public void tendStatus(String words)
 	{
-		SwingUtilities.invokeLater(() -> tendStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>"));
+		say(tendStatus, said(words));
 	}
 
 	/** A line under "Copy my station key". */
 	public void keyStatus(String words)
 	{
-		SwingUtilities.invokeLater(() -> keyStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>"));
+		say(keyStatus, said(words));
 	}
 
 	/** When the key in the settings is another character's (its page), and who's logged in: said under the button. */
@@ -1044,8 +1015,8 @@ public class OutsidePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			otherLine.setText(theirs == null ? " " : "<html><div style='width:155px'>The station key in the plugin's settings is Outside.wiki/" + esc(theirs)
-				+ "'s, so nothing of " + esc(me) + "'s goes there. Make " + esc(me) + " a page of its own here.</div></html>");
+			otherLine.setText(theirs == null ? " " : wrap(155, "The station key in the plugin's settings is Outside.wiki/" + esc(theirs)
+				+ "'s, so nothing of " + esc(me) + "'s goes there. Make " + esc(me) + " a page of its own here."));
 			otherLine.setVisible(theirs != null);
 			revalidate();
 		});
@@ -1060,10 +1031,10 @@ public class OutsidePanel extends PluginPanel
 			// (11/17/2026: the steps as they have to go, "stop" among them, and "ready" from the relay's own answer to the update)
 			String steps = " Gain some experience, stop, press Update my page, then log out once this says ready.";
 			proofLine.setText("challenging".equals(proof)
-				? "<html><div style='width:155px'>Someone claimed this name first and hasn't proven it." + steps
-				+ " When the official hiscores show it, the page is yours, and their key stops working." + whyLine(why) + "</div></html>"
-				: un ? "<html><div style='width:155px'>Your page is marked unproven." + steps
-				+ " Within a few minutes the official hiscores show it, and your page is proven yours." + whyLine(why) + "</div></html>" : " ");
+				? wrap(155, "Someone claimed this name first and hasn't proven it." + steps
+				+ " When the official hiscores show it, the page is yours, and their key stops working." + whyLine(why))
+				: un ? wrap(155, "Your page is marked unproven." + steps
+				+ " Within a few minutes the official hiscores show it, and your page is proven yours." + whyLine(why)) : " ");
 			proofLine.setVisible(un);
 			infoProof.setText(proof == null ? "…" : un ? proof : "proven");
 			infoProof.setForeground(un ? new Color(0xff, 0x69, 0xb4) : proof == null ? ColorScheme.LIGHT_GRAY_COLOR : LIME);
@@ -1096,7 +1067,7 @@ public class OutsidePanel extends PluginPanel
 	/** A line under "Copy my address for Dink". */
 	public void dinkStatus(String words)
 	{
-		SwingUtilities.invokeLater(() -> dinkStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>"));
+		say(dinkStatus, said(words));
 	}
 
 	/** "Show what's sent": the snapshot as it would go now, its every field, in a window of its own (nothing's sent). */
@@ -1104,18 +1075,18 @@ public class OutsidePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			javax.swing.JTextArea area = new javax.swing.JTextArea(text);
+			JTextArea area = new JTextArea(text);
 			area.setEditable(false);
 			area.setCaretPosition(0);
-			area.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12));
-			javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(area);
+			area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+			JScrollPane scroll = new JScrollPane(area);
 			scroll.setPreferredSize(new Dimension(460, 420));
 			JPanel box = new JPanel(new BorderLayout(0, 8));
-			box.add(new JLabel("<html><div style='width:420px'>What \"Update my page\" sends now, to " + esc(to) + ", and nothing else"
+			box.add(new JLabel(wrap(420, "What \"Update my page\" sends now, to " + esc(to) + ", and nothing else"
 				+ " (your connection shows your IP address, as any does). " + (sending ? "" : "Sending is off in the plugin's settings: nothing goes till it's on. ")
-				+ "Nothing's sent by opening this.</div></html>"), BorderLayout.NORTH);
+				+ "Nothing's sent by opening this.")), BorderLayout.NORTH);
 			box.add(scroll, BorderLayout.CENTER);
-			javax.swing.JOptionPane.showMessageDialog(this, box, "What's sent", javax.swing.JOptionPane.PLAIN_MESSAGE);
+			JOptionPane.showMessageDialog(this, box, "What's sent", JOptionPane.PLAIN_MESSAGE);
 		});
 	}
 
@@ -1155,7 +1126,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			snapStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			snapStatus.setText(said(words));
 			snapStatus.setVisible(words != null && !words.trim().isEmpty());   // (no gap under the button when there's nothing to say)
 			revalidate();
 		});
@@ -1180,15 +1151,15 @@ public class OutsidePanel extends PluginPanel
 		{
 			claim.setEnabled(!on);
 			claim.setText(on ? "Making your page…" : "Make my Outside page");
-			claimStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			claimStatus.setText(said(words));
 		});
 	}
 
 	private final JButton goalAdd = new JButton("Add a goal item");
 	private final JPanel goalList = new JPanel();
 	/** the goals' rows as listed, with their items, for a row dragged by its handle (11/22/2026) */
-	private final List<JPanel> goalRowsNow = new java.util.ArrayList<>();
-	private final List<Integer> goalIdsNow = new java.util.ArrayList<>();
+	private final List<JPanel> goalRowsNow = new ArrayList<>();
+	private final List<Integer> goalIdsNow = new ArrayList<>();
 
 	/** A goal as the side tab lists it: the item, its name, whether it's got, and whether it's the one shown. */
 	public static final class GoalRow
@@ -1229,9 +1200,9 @@ public class OutsidePanel extends PluginPanel
 				group.add(none);
 				none.addActionListener(e -> hooks.noGoalModel());
 				r.add(none, BorderLayout.CENTER);
-				r.setMaximumSize(new Dimension(Integer.MAX_VALUE, r.getPreferredSize().height));
+				tall(r, r.getPreferredSize().height);
 				goalList.add(r);
-				goalList.add(Box.createVerticalStrut(2));
+				goalList.add(gap(2));
 			}
 			for (GoalRow g : rows)
 			{
@@ -1239,7 +1210,7 @@ public class OutsidePanel extends PluginPanel
 				goalRowsNow.add(row);
 				goalIdsNow.add(g.id);
 				goalList.add(row);
-				goalList.add(Box.createVerticalStrut(2));
+				goalList.add(gap(2));
 			}
 			goalList.setVisible(!rows.isEmpty());
 			boolean full = rows.size() >= most;
@@ -1255,7 +1226,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel r = new JPanel(new BorderLayout(4, 0));
 		r.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		r.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
-		JRadioButton pick = new JRadioButton("<html><div style='width:110px'>" + esc(g.name + (g.got ? " (got)" : "")) + "</div></html>", g.shown);
+		JRadioButton pick = new JRadioButton(wrap(110, esc(g.name + (g.got ? " (got)" : ""))), g.shown);
 		pick.setToolTipText(tip(choice ? (g.shown ? "Shown as its 3D model on your page" : "Show this one as its 3D model on your page, the others listed under it")
 			: "Shown as its 3D model on your page"));
 		pick.setOpaque(false);
@@ -1268,17 +1239,17 @@ public class OutsidePanel extends PluginPanel
 		if (choice)
 		{
 			JLabel grip = new JLabel();
-			grip.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+			grip.setFont(new Font(Font.DIALOG, Font.PLAIN, 12));
 			grip.setText(grip.getFont().canDisplay('\u2807') ? "\u2807" : "=");
 			grip.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-			grip.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.MOVE_CURSOR));
+			grip.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
 			grip.setToolTipText(tip("Drag to move " + g.name + " up or down your goals: your page lists them in this order"));
-			java.awt.event.MouseAdapter drag = new java.awt.event.MouseAdapter()
+			MouseAdapter drag = new MouseAdapter()
 			{
 				private int to = -1;
 
 				@Override
-				public void mouseDragged(java.awt.event.MouseEvent e)
+				public void mouseDragged(MouseEvent e)
 				{
 					int y = SwingUtilities.convertPoint(grip, e.getPoint(), goalList).y;
 					to = goalDropAt(r, y);
@@ -1286,7 +1257,7 @@ public class OutsidePanel extends PluginPanel
 				}
 
 				@Override
-				public void mouseReleased(java.awt.event.MouseEvent e)
+				public void mouseReleased(MouseEvent e)
 				{
 					goalDropShow(null, -1);
 					if (to >= 0)
@@ -1302,13 +1273,13 @@ public class OutsidePanel extends PluginPanel
 		}
 		JButton x = new JButton();
 		// (the game's own font has no ✕: a system font's, or × or x where that has none either)
-		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+		x.setFont(new Font(Font.DIALOG, Font.PLAIN, 12));
 		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
-		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
+		x.setMargin(new Insets(0, 6, 0, 6));
 		x.setToolTipText(tip("Take " + g.name + " off your goals"));
 		x.addActionListener(ev -> hooks.forgetGoal(g.id));
 		r.add(x, BorderLayout.EAST);
-		r.setMaximumSize(new Dimension(Integer.MAX_VALUE, r.getPreferredSize().height));
+		tall(r, r.getPreferredSize().height);
 		return r;
 	}
 
@@ -1377,7 +1348,7 @@ public class OutsidePanel extends PluginPanel
 				fightStatus.setVisible(false);
 			}
 			wasRecording = running;
-			recordLine.setText(words == null ? " " : "<html><div style='width:155px'>recording: " + esc(words) + "</div></html>");
+			recordLine.setText(words == null ? " " : wrap(155, "recording: " + esc(words)));
 			recordLine.setVisible(running && words != null);
 			revalidate();
 		});
@@ -1410,8 +1381,8 @@ public class OutsidePanel extends PluginPanel
 				+ " Best times (until beaten) and collection log fights are kept by themselves and don't count."));
 			keptLine.setForeground(kept >= keptMost ? new Color(0xff, 0x69, 0xb4) : ColorScheme.LIGHT_GRAY_COLOR);
 			keptLine.setVisible(Boolean.TRUE.equals(on));
-			fightsOff.setText(Boolean.FALSE.equals(on) ? "<html><div style='width:155px'>Outside.wiki isn't taking encounters on"
-				+ " pages yet. Yours are kept on this computer meanwhile.</div></html>" : " ");
+			fightsOff.setText(Boolean.FALSE.equals(on) ? wrap(155, "Outside.wiki isn't taking encounters on"
+				+ " pages yet. Yours are kept on this computer meanwhile.") : " ");
 			fightsOff.setVisible(Boolean.FALSE.equals(on));
 			showFights();
 		});
@@ -1422,7 +1393,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			fightStatus.setText(words == null ? " " : "<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			fightStatus.setText(said(words));
 			fightStatus.setVisible(words != null);
 			revalidate();
 		});
@@ -1441,18 +1412,18 @@ public class OutsidePanel extends PluginPanel
 				{
 					JPanel row = new JPanel(new BorderLayout(4, 0));
 					row.setOpaque(false);
-					JLabel l = small("<html><div style='width:120px'>an alt of " + esc(main.name) + (main.shown ? "" : " (private)") + "</div></html>");
+					JLabel l = small(wrap(120, "an alt of " + esc(main.name) + (main.shown ? "" : " (private)")));
 					l.setToolTipText(tip(main.shown ? "both pages show the link: your main chooses" : "only you see the link: your main chooses whether the pages show it"));
 					row.add(l, BorderLayout.CENTER);
 					row.add(unlinkButton(main.channel, "unlink from " + main.name + ": both pages forget it at once"), BorderLayout.EAST);
-					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					tall(row, 26);
 					linksList.add(row);
 				}
-				for (LinkRow a : alts != null ? alts : java.util.Collections.<LinkRow>emptyList())
+				for (LinkRow a : alts != null ? alts : Collections.<LinkRow>emptyList())
 				{
 					JPanel row = new JPanel(new BorderLayout(4, 0));
 					row.setOpaque(false);
-					javax.swing.JCheckBox shown = new javax.swing.JCheckBox(a.name, a.shown);
+					JCheckBox shown = new JCheckBox(a.name, a.shown);
 					shown.setToolTipText(tip("ticked: your page lists " + a.name + ", and theirs links back; unticked: only you see it"));
 					shown.addActionListener(e ->
 					{
@@ -1461,7 +1432,7 @@ public class OutsidePanel extends PluginPanel
 					});
 					row.add(shown, BorderLayout.CENTER);
 					row.add(unlinkButton(a.channel, "unlink " + a.name + ": both pages forget it at once"), BorderLayout.EAST);
-					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					tall(row, 26);
 					linksList.add(row);
 				}
 				boolean alt = main != null, full = alts != null && alts.size() >= most;
@@ -1473,7 +1444,7 @@ public class OutsidePanel extends PluginPanel
 			}
 			if (code != null)
 			{
-				linkCodeLine.setText("<html><div style='width:155px'>" + esc(code) + "</div></html>");
+				linkCodeLine.setText(wrap(155, esc(code)));
 				linkCodeLine.setVisible(true);
 			}
 			else if (main != null || alts != null)
@@ -1482,7 +1453,7 @@ public class OutsidePanel extends PluginPanel
 			}
 			String line = words != null ? words : main != null ? "linked to your main"
 				: alts != null && !alts.isEmpty() ? alts.size() + " of " + most + " alts: ticked ones show on the pages" : "no characters linked";
-			linksLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
+			linksLine.setText(wrap(155, esc(line)));
 			revalidate();
 			repaint();
 		});
@@ -1496,65 +1467,17 @@ public class OutsidePanel extends PluginPanel
 			hooks.unlink(other);
 		});
 		// (the game's own font has no ✕: a system font's, as the goals' list does)
-		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+		x.setFont(new Font(Font.DIALOG, Font.PLAIN, 12));
 		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
-		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
+		x.setMargin(new Insets(0, 6, 0, 6));
 		x.setToolTipText(tip(why));
 		return x;
 	}
 
-	/** "Save", or a tick: the webhook only when one's pasted and Save pressed, cleared from the box at once. */
-	private void saveDiscord(boolean withHook)
+	/** Only words under the Discord box: a test's answer, or why the webhooks couldn't be read or changed. */
+	public void discordSay(String words)
 	{
-		String hook = withHook ? new String(discordHook.getPassword()).trim() : null;
-		discordHook.setText("");
-		if (hookList != null)
-		{
-			saveHooks(hook);
-			return;
-		}
-		if (withHook && hook.isEmpty())
-		{
-			hook = null;
-			if (!discordSet)
-			{
-				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
-				return;
-			}
-		}
-		discordLine.setText("saving…");
-		hooks.discordSave(hook, discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
-	}
-
-	/** The page's Discord setting as the relay has it: whether a webhook's set, the four ticks, why it stopped (Discord
-	 *  deleted the webhook) and how many fights went; or, with {@code set} null, only {@code words} (it couldn't be read). */
-	public void discordState(Boolean set, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses, String broken, int posted, String words)
-	{
-		SwingUtilities.invokeLater(() ->
-		{
-			if (set != null)
-			{
-				discordSet = set;
-				discordAll.setSelected(all);
-				discordBest.setSelected(best);
-				discordSlots.setSelected(slots);
-				discordKept.setSelected(kept);
-				discordGlimpses.setSelected(glimpses);
-				for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
-				{
-					c.setEnabled(true);
-				}
-				discordTest.setEnabled(set);
-				discordForget.setEnabled(set);
-			}
-			String line = words != null ? words
-				: broken != null ? "stopped: " + broken + ". Paste a new webhook to start again."
-				// (12/05/2026, Jace: "is 'posting to your webhook' meant to stay there permanently?": it read as still at work)
-				: Boolean.TRUE.equals(set) ? "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")
-				: "no webhook set: nothing's posted";
-			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
-			revalidate();
-		});
+		say(discordLine, said(words));
 	}
 
 	/** (update 11) the webhooks as the relay has them (each shortened; the one asked for whole), and how many fights went;
@@ -1566,7 +1489,6 @@ public class OutsidePanel extends PluginPanel
 			hookList = list;
 			hookOn = Math.max(0, Math.min(hookOn, list.size()));
 			hookShowing &= hookOn < list.size() && list.get(hookOn).url != null;
-			discordSet = !list.isEmpty();
 			hookQuiet = true;
 			discordPick.removeAllItems();
 			for (int i = 0; i < list.size(); i++)
@@ -1581,25 +1503,25 @@ public class OutsidePanel extends PluginPanel
 			hookQuiet = false;
 			// (no webhook yet: the list stays out of the way, as update 10's box looked)
 			discordPick.setVisible(!list.isEmpty());
-			for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+			for (JCheckBox c : new JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
 			{
 				c.setEnabled(true);
 			}
 			showHook();
 			if (words != null)
 			{
-				discordLine.setText("<html><div style='width:155px'>" + esc(words) + "</div></html>");
+				discordLine.setText(wrap(155, esc(words)));
 			}
 			else if (hookOn < list.size())
 			{
 				Hook h = list.get(hookOn);
-				discordLine.setText("<html><div style='width:155px'>" + esc(h.broken != null ? "stopped: " + h.broken + ". Paste a new webhook to start again."
-					: "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")) + "</div></html>");
+				discordLine.setText(wrap(155, esc(h.broken != null ? "stopped: " + h.broken + ". Paste a new webhook to start again."
+					: "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : ""))));
 			}
 			else
 			{
-				discordLine.setText("<html><div style='width:155px'>" + esc(list.isEmpty() ? "no webhook set: nothing's posted"
-					: "paste another webhook, tick what goes to it and Save") + "</div></html>");
+				discordLine.setText(wrap(155, esc(list.isEmpty() ? "no webhook set: nothing's posted"
+					: "paste another webhook, tick what goes to it and Save")));
 			}
 			revalidate();
 		});
@@ -1610,7 +1532,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		boolean set = hookOn < hookList.size();
 		Hook h = set ? hookList.get(hookOn) : new Hook();
-		((java.awt.Component) discordAddress.getClientProperty("row")).setVisible(set);
+		((Component) discordAddress.getClientProperty("row")).setVisible(set);
 		discordAddress.setText(set ? hookShowing && h.url != null ? h.url : h.shortUrl : "");
 		discordAddress.setCaretPosition(0);
 		discordAddress.setToolTipText(set ? tip("the webhook's address: the eye shows it whole") : null);
@@ -1630,14 +1552,14 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	/** The eye button's picture, drawn (no font in RuneLite has one): open, or struck through once the address shows. */
-	private static javax.swing.Icon eye(boolean struck)
+	private static Icon eye(boolean struck)
 	{
-		java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = im.createGraphics();
-		g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+		BufferedImage im = new BufferedImage(16, 12, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = im.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		g.setColor(ColorScheme.LIGHT_GRAY_COLOR);
-		g.setStroke(new java.awt.BasicStroke(1.3f));
-		java.awt.geom.Path2D lid = new java.awt.geom.Path2D.Double();
+		g.setStroke(new BasicStroke(1.3f));
+		Path2D lid = new Path2D.Double();
 		lid.moveTo(1, 6);
 		lid.quadTo(8, -2, 15, 6);
 		lid.quadTo(8, 14, 1, 6);
@@ -1648,13 +1570,13 @@ public class OutsidePanel extends PluginPanel
 			g.drawLine(2, 11, 14, 1);
 		}
 		g.dispose();
-		return new javax.swing.ImageIcon(im);
+		return new ImageIcon(im);
 	}
 
 	/** The list as it stands, each webhook kept by its place, for sending back changed. */
 	private List<Hook> sendBack()
 	{
-		List<Hook> list = new java.util.ArrayList<>();
+		List<Hook> list = new ArrayList<>();
 		for (int i = 0; i < hookList.size(); i++)
 		{
 			Hook was = hookList.get(i), h = new Hook();
@@ -1672,13 +1594,20 @@ public class OutsidePanel extends PluginPanel
 	/** "Save", or a tick: the webhook picked changed (a new address when one's pasted), or the new one added. */
 	private void saveHooks(String pasted)
 	{
+		if (hookList == null)
+		{
+			// (Save before they've been read: read first, what was pasted left in the box)
+			hooks.discordOpened();
+			return;
+		}
+		discordHook.setText("");
 		boolean adding = hookOn >= hookList.size();
 		if (adding && (pasted == null || pasted.isEmpty()))
 		{
 			// (a tick on "a new webhook" waits for its address and Save)
 			if (pasted != null)
 			{
-				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
+				discordLine.setText(wrap(155, "paste a Discord webhook first"));
 			}
 			return;
 		}
@@ -1746,17 +1675,17 @@ public class OutsidePanel extends PluginPanel
 		}
 		else if (fightRows.isEmpty())
 		{
-			fightList.add(left(small("<html><div style='width:155px'>None yet: your next boss, raid or glimpse shows here,"
-				+ " or press Record now.</div></html>")));
+			fightList.add(left(small(wrap(155, "None yet: your next boss, raid or glimpse shows here,"
+				+ " or press Record now."))));
 		}
 		else
 		{
-			int year = java.time.LocalDate.now().getYear();
+			int year = LocalDate.now().getYear();
 			// (12/03/2026: one view at a time, chosen above; each says how many it holds)
-			java.util.Map<String, List<EncounterShelf.Row>> views = new java.util.LinkedHashMap<>();
+			Map<String, List<EncounterShelf.Row>> views = new LinkedHashMap<>();
 			for (String v : fightViews())
 			{
-				views.put(v, new java.util.ArrayList<>());
+				views.put(v, new ArrayList<>());
 			}
 			for (EncounterShelf.Row r : fightRows)
 			{
@@ -1787,7 +1716,7 @@ public class OutsidePanel extends PluginPanel
 			}
 			fightViewQuiet = true;
 			fightView.removeAllItems();
-			for (java.util.Map.Entry<String, List<EncounterShelf.Row>> v : views.entrySet())
+			for (Map.Entry<String, List<EncounterShelf.Row>> v : views.entrySet())
 			{
 				fightView.addItem(v.getKey() + " (" + viewCount(v.getKey(), v.getValue()) + ")");
 			}
@@ -1797,15 +1726,15 @@ public class OutsidePanel extends PluginPanel
 			if (fightViewOn.equals(VIEW_RECENT))
 			{
 				// (newest first, a trip's recordings one card, opened to its kills)
-				java.util.Map<String, List<EncounterShelf.Row>> trips = new java.util.LinkedHashMap<>();
+				Map<String, List<EncounterShelf.Row>> trips = new LinkedHashMap<>();
 				for (EncounterShelf.Row r : shown)
 				{
 					if (r.trip != null)
 					{
-						trips.computeIfAbsent(r.trip, k -> new java.util.ArrayList<>()).add(r);
+						trips.computeIfAbsent(r.trip, k -> new ArrayList<>()).add(r);
 					}
 				}
-				java.util.Set<String> drawn = new java.util.HashSet<>();
+				Set<String> drawn = new HashSet<>();
 				for (EncounterShelf.Row r : shown)
 				{
 					List<EncounterShelf.Row> trip = r.trip == null ? null : trips.get(r.trip);
@@ -1814,13 +1743,13 @@ public class OutsidePanel extends PluginPanel
 						if (drawn.add(r.trip))
 						{
 							fightList.add(tripCard(r.trip, trip, year));
-							fightList.add(Box.createVerticalStrut(4));
+							fightList.add(gap(4));
 						}
 					}
 					else
 					{
 						fightList.add(fightRow(r, year));
-						fightList.add(Box.createVerticalStrut(4));
+						fightList.add(gap(4));
 					}
 				}
 				if (fightMore > 0)
@@ -1830,7 +1759,7 @@ public class OutsidePanel extends PluginPanel
 			}
 			else
 			{
-				List<EncounterShelf.Row> sorted = new java.util.ArrayList<>(shown);
+				List<EncounterShelf.Row> sorted = new ArrayList<>(shown);
 				if (fightViewOn.equals(VIEW_KEPT))
 				{
 					// (the featured one first, then newest first)
@@ -1839,16 +1768,16 @@ public class OutsidePanel extends PluginPanel
 				else if (fightViewOn.equals(VIEW_BEST))
 				{
 					// (by boss, as the page's entities slain has them; a raid's team sizes newest first)
-					sorted.sort(java.util.Comparator.comparing((EncounterShelf.Row r) -> r.who == null ? "" : r.who.toLowerCase(java.util.Locale.ROOT)));
+					sorted.sort(Comparator.comparing((EncounterShelf.Row r) -> r.who == null ? "" : r.who.toLowerCase(Locale.ROOT)));
 				}
 				if (sorted.isEmpty())
 				{
-					fightList.add(left(small("<html><div style='width:155px'>" + esc(emptyView(fightViewOn)) + "</div></html>")));
+					fightList.add(left(small(wrap(155, esc(emptyView(fightViewOn))))));
 				}
 				for (EncounterShelf.Row r : sorted)
 				{
 					fightList.add(fightRow(r, year));
-					fightList.add(Box.createVerticalStrut(4));
+					fightList.add(gap(4));
 				}
 			}
 		}
@@ -1860,7 +1789,7 @@ public class OutsidePanel extends PluginPanel
 	 *  their slots). */
 	static List<String> fightViews()
 	{
-		List<String> v = new java.util.ArrayList<>(java.util.Arrays.asList(VIEW_RECENT, VIEW_KEPT, VIEW_BEST));
+		List<String> v = new ArrayList<>(Arrays.asList(VIEW_RECENT, VIEW_KEPT, VIEW_BEST));
 		v.add(VIEW_LOG);
 		v.add(VIEW_GLIMPSES);
 		return v;
@@ -1873,7 +1802,7 @@ public class OutsidePanel extends PluginPanel
 		{
 			return rows.size();
 		}
-		java.util.Map<String, Integer> trips = new java.util.HashMap<>();
+		Map<String, Integer> trips = new HashMap<>();
 		for (EncounterShelf.Row r : rows)
 		{
 			if (r.trip != null)
@@ -1882,7 +1811,7 @@ public class OutsidePanel extends PluginPanel
 			}
 		}
 		int n = 0;
-		java.util.Set<String> counted = new java.util.HashSet<>();
+		Set<String> counted = new HashSet<>();
 		for (EncounterShelf.Row r : rows)
 		{
 			n += r.trip == null || trips.get(r.trip) < 2 || counted.add(r.trip) ? 1 : 0;
@@ -1895,7 +1824,7 @@ public class OutsidePanel extends PluginPanel
 	 *  first) and "+n" for the rest; each kind once, and every mark whole on the hover. */
 	static void marked(JLabel tag, EncounterShelf.Row r, boolean glimpse)
 	{
-		java.util.List<String> kinds = new java.util.ArrayList<>();
+		List<String> kinds = new ArrayList<>();
 		StringBuilder said = new StringBuilder();
 		for (String[] m : r.marks)
 		{
@@ -1979,8 +1908,8 @@ public class OutsidePanel extends PluginPanel
 	 */
 	private JPanel tripCard(String trip, List<EncounterShelf.Row> rows, int year)
 	{
-		List<EncounterShelf.Row> all = new java.util.ArrayList<>(rows);
-		all.sort(java.util.Comparator.comparingInt(r -> r.tripNo));
+		List<EncounterShelf.Row> all = new ArrayList<>(rows);
+		all.sort(Comparator.comparingInt(r -> r.tripNo));
 		EncounterShelf.Row first = all.get(0), last = all.get(all.size() - 1);
 		boolean visits = trip.startsWith("visit");
 		int kills = 0, ticks = 0, up = 0;
@@ -2004,7 +1933,7 @@ public class OutsidePanel extends PluginPanel
 		// (a trip's bar in outside.wiki's teal, 12/05/2026, ghillie: lime here means good, as "on your page ✓" and "left")
 		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, TEAL),
 			BorderFactory.createEmptyBorder(4, 6, 6, 6)));
-		JLabel who = new JLabel("<html><div style='width:150px'>" + esc(first.who == null ? "a trip" : first.who) + "</div></html>");
+		JLabel who = new JLabel(wrap(150, esc(first.who == null ? "a trip" : first.who)));
 		who.setFont(FontManager.getRunescapeBoldFont());
 		who.setForeground(Color.WHITE);
 		box.add(clear(left(who)));
@@ -2020,11 +1949,11 @@ public class OutsidePanel extends PluginPanel
 		}
 		String count = visits ? visitCount + (visitCount == 1 ? " visit" : " visits") + (kills > 0 ? ", the kill" : "")
 			: kills + (kills == 1 ? " kill" : " kills");
-		JLabel facts = small("<html><div style='width:150px'>a trip · " + esc((first.when.getYear() == year ? FIGHT_DAY : FIGHT_YEAR).format(first.when))
+		JLabel facts = small(wrap(150, "a trip · " + esc((first.when.getYear() == year ? FIGHT_DAY : FIGHT_YEAR).format(first.when))
 			+ "<br>" + esc(count) + " · " + time + (how == null ? "" : " · <font color='" + ("fell".equals(how) ? "#ff69b4" : "#b9ff00") + "'>"
-			+ esc(how) + "</font>") + "</div></html>");
+			+ esc(how) + "</font>")));
 		box.add(clear(left(facts)));
-		box.add(Box.createVerticalStrut(4));
+		box.add(gap(4));
 		if (onPage != null)
 		{
 			JPanel on = new JPanel(new BorderLayout(4, 0));
@@ -2040,15 +1969,15 @@ public class OutsidePanel extends PluginPanel
 				: "The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end"));
 			open.addActionListener(e -> hooks.openTrip(openFile));
 			on.add(open, BorderLayout.EAST);
-			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
+			tall(on, on.getPreferredSize().height);
 			box.add(on);
 		}
 		else
 		{
-			box.add(clear(left(small("<html><div style='width:150px'>" + (theirs ? "not on your page yet: open each one to put it up"
-				: esc("recorded on " + first.player + ", not on a page yet")) + "</div></html>"))));
+			box.add(clear(left(small(wrap(150, (theirs ? "not on your page yet: open each one to put it up"
+				: esc("recorded on " + first.player + ", not on a page yet")))))));
 		}
-		javax.swing.JCheckBox show = new javax.swing.JCheckBox("shown to anyone", allShown);
+		JCheckBox show = new JCheckBox("shown to anyone", allShown);
 		show.setOpaque(false);
 		show.setFont(FontManager.getRunescapeSmallFont());
 		show.setEnabled(theirs);
@@ -2063,7 +1992,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel showRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		showRow.setOpaque(false);
 		showRow.add(show);
-		showRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, showRow.getPreferredSize().height));
+		tall(showRow, showRow.getPreferredSize().height);
 		box.add(showRow);
 		JPanel acts = new JPanel(new GridLayout(1, 2, 4, 0));
 		acts.setOpaque(false);
@@ -2084,9 +2013,9 @@ public class OutsidePanel extends PluginPanel
 		down.setToolTipText(tip("The whole trip off your page; its recordings stay on this computer"));
 		down.addActionListener(e ->
 		{
-			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Take this trip's " + all.size()
-				+ " recordings down from your page? They stay on this computer.</div></html>", "Take down a trip",
-				javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
+			if (JOptionPane.showConfirmDialog(this, wrap(240, "Take this trip's " + all.size()
+				+ " recordings down from your page? They stay on this computer."), "Take down a trip",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION)
 			{
 				for (EncounterShelf.Row r : all)
 				{
@@ -2098,7 +2027,7 @@ public class OutsidePanel extends PluginPanel
 			}
 		});
 		acts.add(down);
-		acts.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		tall(acts, 26);
 		box.add(acts);
 		if (open)
 		{
@@ -2112,7 +2041,7 @@ public class OutsidePanel extends PluginPanel
 			}
 			for (EncounterShelf.Row r : all)
 			{
-				box.add(Box.createVerticalStrut(4));
+				box.add(gap(4));
 				boolean out = !visits && wayOut(r);
 				String leg = visits ? null : out ? "the way out" : r.killed ? "kill " + ++n : r.died ? "fell"
 					: r.tripEnd != null ? "left mid-fight" : null;
@@ -2121,12 +2050,12 @@ public class OutsidePanel extends PluginPanel
 				box.add(one);
 			}
 		}
-		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
+		tall(box, box.getPreferredSize().height);
 		return box;
 	}
 
-	private static final java.time.format.DateTimeFormatter FIGHT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm");
-	private static final java.time.format.DateTimeFormatter FIGHT_YEAR = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy");
+	private static final DateTimeFormatter FIGHT_DAY = DateTimeFormatter.ofPattern("d MMM, HH:mm");
+	private static final DateTimeFormatter FIGHT_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy");
 
 	/**
 	 * A trip's recording that ended it without a kill and without the player's own hit on its boss: the walk or teleport
@@ -2157,8 +2086,8 @@ public class OutsidePanel extends PluginPanel
 		// who, and its ✕
 		JPanel top = new JPanel(new BorderLayout(4, 0));
 		top.setOpaque(false);
-		JLabel who = new JLabel("<html><div style='width:140px'>" + esc(name != null ? name : r.who == null ? "a fight" : r.who)
-			+ (leg == null ? "" : " <font color='#9a9a9a'>\u00b7 " + esc(leg) + "</font>") + "</div></html>");
+		JLabel who = new JLabel(wrap(140, esc(name != null ? name : r.who == null ? "a fight" : r.who)
+			+ (leg == null ? "" : " <font color='#9a9a9a'>\u00b7 " + esc(leg) + "</font>")));
 		if (out)
 		{
 			who.setToolTipText(tip("The trip's last recording, from your last kill until you left: not a fight of its own."
@@ -2168,17 +2097,17 @@ public class OutsidePanel extends PluginPanel
 		who.setForeground(Color.WHITE);
 		top.add(who, BorderLayout.CENTER);
 		JButton x = new JButton();
-		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+		x.setFont(new Font(Font.DIALOG, Font.PLAIN, 12));
 		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
-		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
+		x.setMargin(new Insets(0, 6, 0, 6));
 		x.setToolTipText(tip("Delete this recording from this computer"));
 		x.addActionListener(e ->
 		{
-			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Delete " + esc(r.who)
+			if (JOptionPane.showConfirmDialog(this, wrap(240, "Delete " + esc(r.who)
 				+ " from this computer?" + (r.fight == null ? "" : ofMe(r, fightMe) ? " It stays on your page; take it down there."
 					: " It stays on " + esc(pageOf(r)) + "'s page; take it down there.")
-				+ "</div></html>", "Delete a recording", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-				javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
+				+ ""), "Delete a recording", JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION)
 			{
 				hooks.deleteEncounter(r.file);
 			}
@@ -2187,7 +2116,7 @@ public class OutsidePanel extends PluginPanel
 		{
 			top.add(x, BorderLayout.EAST);
 		}
-		top.setMaximumSize(new Dimension(Integer.MAX_VALUE, top.getPreferredSize().height));
+		tall(top, top.getPreferredSize().height);
 		box.add(top);
 		// when, how long, and how it went
 		int s = r.ticks * 6 / 10;
@@ -2223,7 +2152,7 @@ public class OutsidePanel extends PluginPanel
 			how.setForeground(r.died ? new Color(0xff, 0x69, 0xb4) : LIME);
 			factRow.add(how);
 		}
-		factRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, factRow.getPreferredSize().height));
+		tall(factRow, factRow.getPreferredSize().height);
 		box.add(factRow);
 		if (glimpseMark != null)
 		{
@@ -2241,7 +2170,7 @@ public class OutsidePanel extends PluginPanel
 		}
 		if (!r.slots.isEmpty())
 		{
-			JLabel log = small("<html><div style='width:150px'>new in your log: " + esc(String.join(", ", r.slots)) + "</div></html>");
+			JLabel log = small(wrap(150, "new in your log: " + esc(String.join(", ", r.slots))));
 			log.setForeground(LOG_ORANGE);
 			log.setToolTipText(tip("The game added these to your collection log in this fight: your page keeps it for good by"
 				+ " itself, and !outside in the chat names the kill count each came at."));
@@ -2257,10 +2186,10 @@ public class OutsidePanel extends PluginPanel
 			JPanel goneRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 			goneRow.setOpaque(false);
 			goneRow.add(gone);
-			goneRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, goneRow.getPreferredSize().height));
+			tall(goneRow, goneRow.getPreferredSize().height);
 			box.add(goneRow);
 		}
-		box.add(Box.createVerticalStrut(4));
+		box.add(gap(4));
 		boolean theirs = ofMe(r, fightMe);
 		boolean shown = r.shown != null ? r.shown : fightsShownFirst;
 		if (r.fight != null)
@@ -2277,7 +2206,7 @@ public class OutsidePanel extends PluginPanel
 			open.setToolTipText(tip(open.isEnabled() ? "Its page on Outside.wiki, in your browser" : keptBy(r)));
 			open.addActionListener(e -> hooks.openFight(r.file));
 			on.add(open, BorderLayout.EAST);
-			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
+			tall(on, on.getPreferredSize().height);
 			box.add(on);
 			// (12/05/2026, Jace: "the keep for good is kind of confusing with that logic": a collection log fight's kept for
 			// good by itself, so it has no box unless it was ticked before; a best time's is kept until beaten, so its box
@@ -2289,7 +2218,7 @@ public class OutsidePanel extends PluginPanel
 			else if (r.kept || r.featured || r.slots.isEmpty())
 			{
 				boolean beaten = r.best && !r.featured;
-				javax.swing.JCheckBox keep = new javax.swing.JCheckBox(beaten ? "keep once beaten" : "keep for good", r.kept || r.featured);
+				JCheckBox keep = new JCheckBox(beaten ? "keep once beaten" : "keep for good", r.kept || r.featured);
 				keep.setOpaque(false);
 				keep.setFont(FontManager.getRunescapeSmallFont());
 				keep.setEnabled(theirs && !r.featured);
@@ -2305,7 +2234,7 @@ public class OutsidePanel extends PluginPanel
 				JPanel keepRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 				keepRow.setOpaque(false);
 				keepRow.add(keep);
-				keepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keepRow.getPreferredSize().height));
+				tall(keepRow, keepRow.getPreferredSize().height);
 				box.add(keepRow);
 			}
 			else
@@ -2319,15 +2248,15 @@ public class OutsidePanel extends PluginPanel
 				JPanel keptRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 4));
 				keptRow.setOpaque(false);
 				keptRow.add(kept);
-				keptRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keptRow.getPreferredSize().height));
+				tall(keptRow, keptRow.getPreferredSize().height);
 				box.add(keptRow);
 			}
 		}
 		else if (!theirs)
 		{
 			// (another account's, not up yet: that account's own client sends it, so there's nothing to press here)
-			box.add(clear(left(small("<html><div style='width:150px'>" + esc(EncounterQueue.SENDING.equals(r.send)
-				? "going up to " + r.player + "'s page\u2026" : "recorded on " + r.player + ": log in there to put it up") + "</div></html>"))));
+			box.add(clear(left(small(wrap(150, esc(EncounterQueue.SENDING.equals(r.send)
+				? "going up to " + r.player + "'s page\u2026" : "recorded on " + r.player + ": log in there to put it up"))))));
 		}
 		else
 		{
@@ -2335,7 +2264,7 @@ public class OutsidePanel extends PluginPanel
 			String state = sendWords(r);
 			if (state != null)
 			{
-				JLabel st = small("<html><div style='width:150px'>" + esc(state) + "</div></html>");
+				JLabel st = small(wrap(150, esc(state)));
 				st.setForeground(EncounterQueue.REFUSED.equals(r.send) || EncounterQueue.HELD.equals(r.send) ? new Color(0xff, 0x69, 0xb4)
 					: ColorScheme.LIGHT_GRAY_COLOR);
 				box.add(left(st));
@@ -2347,7 +2276,7 @@ public class OutsidePanel extends PluginPanel
 			put.addActionListener(e -> hooks.putFight(r.file, Boolean.TRUE.equals(shownBox(put))));
 			box.add(wide(put));
 		}
-		javax.swing.JCheckBox show = new javax.swing.JCheckBox("shown to anyone", shown);
+		JCheckBox show = new JCheckBox("shown to anyone", shown);
 		show.setOpaque(false);
 		show.setFont(FontManager.getRunescapeSmallFont());
 		show.setToolTipText(tip(r.fight != null ? "Ticked, anyone who opens your page sees it; not, only you do (from Open here)"
@@ -2357,7 +2286,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel showRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		showRow.setOpaque(false);
 		showRow.add(show);
-		showRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, showRow.getPreferredSize().height));
+		tall(showRow, showRow.getPreferredSize().height);
 		if (!out)
 		{
 			box.add(showRow);
@@ -2375,19 +2304,19 @@ public class OutsidePanel extends PluginPanel
 			down.setToolTipText(tip("Off your page (with its moment); it stays on this computer, and won't go up again by itself"));
 			down.addActionListener(e ->
 			{
-				if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Take " + esc(r.who)
-					+ " down from your page? It stays on this computer.</div></html>", "Take down", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-					javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
+				if (JOptionPane.showConfirmDialog(this, wrap(240, "Take " + esc(r.who)
+					+ " down from your page? It stays on this computer."), "Take down", JOptionPane.OK_CANCEL_OPTION,
+					JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION)
 				{
 					hooks.takeDownFight(r.file);
 				}
 			});
 			acts.add(down);
-			acts.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+			tall(acts, 26);
 			box.add(acts);
 		}
 		box.putClientProperty("show", show);
-		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
+		tall(box, box.getPreferredSize().height);
 		return box;
 	}
 
@@ -2418,7 +2347,7 @@ public class OutsidePanel extends PluginPanel
 	/** A card's words beside its Open button: a long name goes onto a second line. */
 	private static String fit(String words)
 	{
-		return words.length() < 20 ? words : "<html><div style='width:95px'>" + esc(words) + "</div></html>";
+		return words.length() < 20 ? words : wrap(95, esc(words));
 	}
 
 	private static String keptBy(EncounterShelf.Row r)
@@ -2449,13 +2378,13 @@ public class OutsidePanel extends PluginPanel
 	}
 
 	/** The "shown to anyone" box in the same row as a button. */
-	private static Boolean shownBox(java.awt.Component c)
+	private static Boolean shownBox(Component c)
 	{
-		for (java.awt.Component p = c; p != null; p = p.getParent())
+		for (Component p = c; p != null; p = p.getParent())
 		{
-			if (p instanceof JPanel && ((JPanel) p).getClientProperty("show") instanceof javax.swing.JCheckBox)
+			if (p instanceof JPanel && ((JPanel) p).getClientProperty("show") instanceof JCheckBox)
 			{
-				return ((javax.swing.JCheckBox) ((JPanel) p).getClientProperty("show")).isSelected();
+				return ((JCheckBox) ((JPanel) p).getClientProperty("show")).isSelected();
 			}
 		}
 		return null;
@@ -2469,26 +2398,26 @@ public class OutsidePanel extends PluginPanel
 
 	/** "Put on my page" asked: what goes, and what was taken out first, said before it's sent (the Hub's warning, at the
 	 *  press that sends). */
-	public void confirmPut(String file, String who, int ticks, java.util.Map<String, Integer> removed, boolean shown, long bytes,
+	public void confirmPut(String file, String who, int ticks, Map<String, Integer> removed, boolean shown, long bytes,
 		Runnable yes)
 	{
 		SwingUtilities.invokeLater(() ->
 		{
 			int s = ticks * 6 / 10;
 			StringBuilder taken = new StringBuilder();
-			for (java.util.Map.Entry<String, Integer> en : removed.entrySet())
+			for (Map.Entry<String, Integer> en : removed.entrySet())
 			{
 				taken.append("<li>").append(esc(en.getKey())).append(" (").append(en.getValue()).append(")</li>");
 			}
-			String words = "<html><div style='width:280px'><b>" + esc(who) + "</b>, " + s / 60 + ":" + String.format("%02d", s % 60)
+			String words = wrap(280, "<b>" + esc(who) + "</b>, " + s / 60 + ":" + String.format("%02d", s % 60)
 				+ " (" + ticks + " ticks), " + String.format("%,d", Math.max(1, bytes / 1024)) + " KB."
 				+ "<br><br>Taken out before it leaves this computer:<ul>" + (taken.length() > 0 ? taken : "<li>nothing needed taking out</li>")
 				+ "</ul>What's left (what you and the NPCs did, tick by tick: where everyone stood, your gear, inventory, levels,"
 				+ " prayers and hitsplats, other players unnamed) goes to the Outside relay, a server not controlled or verified"
 				+ " by the RuneLite developers, and your Outside page shows it "
-				+ (shown ? "to anyone who opens it." : "only to you, until you tick shown to anyone.") + "</div></html>";
-			if (javax.swing.JOptionPane.showConfirmDialog(this, words, "Put on my page", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-				javax.swing.JOptionPane.PLAIN_MESSAGE) == javax.swing.JOptionPane.OK_OPTION)
+				+ (shown ? "to anyone who opens it." : "only to you, until you tick shown to anyone."));
+			if (JOptionPane.showConfirmDialog(this, words, "Put on my page", JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION)
 			{
 				yes.run();
 			}
@@ -2503,7 +2432,7 @@ public class OutsidePanel extends PluginPanel
 	/** A line under the capture button. */
 	public void status(String words)
 	{
-		SwingUtilities.invokeLater(() -> status.setText("<html><div style='width:155px'>" + esc(words) + "</div></html>"));
+		say(status, wrap(155, esc(words)));
 	}
 
 	/** While a capture runs, the button waits. */
@@ -2556,7 +2485,7 @@ public class OutsidePanel extends PluginPanel
 		{
 			JButton x = new JButton("✕");
 			x.setToolTipText(tip("take \"" + n + "\" off your page"));
-			x.setMargin(new java.awt.Insets(0, 4, 0, 4));
+			x.setMargin(new Insets(0, 4, 0, 4));
 			x.addActionListener(e -> hooks.forget(n));
 			r.add(x, BorderLayout.EAST);
 		}
@@ -2567,6 +2496,34 @@ public class OutsidePanel extends PluginPanel
 	private static String whyLine(String why)
 	{
 		return why == null || why.isEmpty() ? "" : "<br><br>Last: " + esc(why);
+	}
+
+	/** These words, wrapped at this width: a label or a hover never runs one line across the screen. */
+	private static String wrap(int width, String html)
+	{
+		return "<html><div style='width:" + width + "px'>" + html + "</div></html>";
+	}
+
+	/** A line under a control: its words wrapped at the tab's width, a blank line when there are none. */
+	private static String said(String words)
+	{
+		return words == null ? " " : wrap(155, esc(words));
+	}
+
+	private static void say(JLabel l, String text)
+	{
+		SwingUtilities.invokeLater(() -> l.setText(text));
+	}
+
+	/** As wide as the tab, no taller than this. */
+	private static void tall(JComponent c, int height)
+	{
+		c.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+	}
+
+	private static Component gap(int height)
+	{
+		return Box.createVerticalStrut(height);
 	}
 
 	private static JLabel heading(String t)
@@ -2582,7 +2539,7 @@ public class OutsidePanel extends PluginPanel
 	 *  hover, so nothing it used to say is lost. */
 	private static JLabel note(String shown, String whole)
 	{
-		JLabel l = small("<html><div style='width:155px'>" + shown + "</div></html>");
+		JLabel l = small(wrap(155, shown));
 		l.setToolTipText(tip(whole));
 		return l;
 	}
@@ -2596,7 +2553,7 @@ public class OutsidePanel extends PluginPanel
 		{
 			return words;
 		}
-		return "<html><div style='width:220px'>" + words + "</div></html>";
+		return wrap(220, words);
 	}
 
 	private static JLabel small(String t)
@@ -2619,7 +2576,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		// (12/15/2026: run.py's build had left the pictures out, and loadImageResource's throw stopped the whole plugin
 		// starting. A picture that can't be read now leaves the button as its word, and the side tab opens all the same)
-		java.awt.image.BufferedImage im = null;
+		BufferedImage im = null;
 		try
 		{
 			im = ImageUtil.loadImageResource(OutsidePanel.class, picture);
@@ -2647,11 +2604,11 @@ public class OutsidePanel extends PluginPanel
 		return b;
 	}
 
-	private static JPanel left(java.awt.Component c)
+	private static JPanel left(Component c)
 	{
 		JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		p.add(c);
-		p.setMaximumSize(new Dimension(Integer.MAX_VALUE, p.getPreferredSize().height + 40));
+		tall(p, p.getPreferredSize().height + 40);
 		return p;
 	}
 
@@ -2666,7 +2623,7 @@ public class OutsidePanel extends PluginPanel
 	{
 		JPanel p = new JPanel(new GridLayout(1, 1));
 		p.add(b);
-		p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		tall(p, 30);
 		return p;
 	}
 
